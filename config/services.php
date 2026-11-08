@@ -40,8 +40,8 @@ return [
     ],
 
     'fcm' => [
-        'server_key' => env('FCM_SERVER_KEY'),
-        'endpoint' => env('FCM_ENDPOINT', 'https://fcm.googleapis.com/fcm/send'),
+        'service_account_json' => env('FCM_SERVICE_ACCOUNT_JSON'),
+        'service_account_path' => env('FCM_SERVICE_ACCOUNT_PATH'),
     ],
 
 ];

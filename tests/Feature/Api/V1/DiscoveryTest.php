@@ -30,11 +30,18 @@ class DiscoveryTest extends TestCase
         DB::purge('sqlite');
         Schema::create('users', function (Blueprint $table) {
             $table->id();
+            $table->string('email')->nullable();
+            $table->json('settings')->nullable();
+            $table->timestamps();
         });
         (require database_path('migrations/2025_01_21_115343_create_notifications_table.php'))->up();
         (require database_path('migrations/2026_10_17_000000_create_watches_table.php'))->up();
         (require database_path('migrations/2026_10_28_000000_create_discovery_tables.php'))->up();
         (require database_path('migrations/2026_10_28_010000_add_discovery_observation_watermark.php'))->up();
+        (require database_path('migrations/2026_11_08_000000_create_alert_email_deliveries.php'))->up();
+        (require database_path('migrations/2026_11_08_010000_generalize_alert_deliveries.php'))->up();
+        (require database_path('migrations/2026_11_08_020000_create_discovery_alert_states.php'))->up();
+        config(['discovery.alerts.require_discount' => false]);
         DB::table('users')->insert([['id' => 1], ['id' => 2]]);
         config(['discovery.sources' => ['retailer' => ['origin' => 'https://store.example', 'driver' => 'json']]]);
     }
@@ -76,6 +83,211 @@ class DiscoveryTest extends TestCase
         $watch->update(['rules' => ['max_price' => 60]]);
         Sanctum::actingAs(User::findOrFail(1), ['watches:read']);
         $this->getJson('/api/v1/deals')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.sku', 'sku-0');
+    }
+
+    public function test_hardware_feed_refresh_drop_notifications_and_account_isolation(): void
+    {
+        config(['discovery.sources' => require config_path('discovery-hardware.php')]);
+        DB::table('users')->where('id', 1)->update(['email' => 'hardware@example.test']);
+        $this->artisan('discovery:watch-hardware', ['email' => 'hardware@example.test'])->assertSuccessful();
+        $this->artisan('discovery:watch-hardware', ['email' => 'hardware@example.test'])->assertSuccessful();
+        $this->assertSame(3, Watch::count());
+        $catalogs = json_decode(file_get_contents(base_path('scripts/fixtures/hardware_catalog_snapshot.json')), true, 512, JSON_THROW_ON_ERROR);
+        Http::fake(function ($request) use ($catalogs) {
+            $category = str_contains($request->url(), 'ssd') ? 'ssd' : (str_contains($request->url(), 'processador') ? 'processor' : 'ram');
+
+            return Http::response($catalogs[$category]);
+        });
+        $this->artisan('discovery:poll', ['--force' => true])->assertSuccessful();
+        Sanctum::actingAs(User::findOrFail(1), ['watches:read', 'alerts:read']);
+        $this->getJson('/api/v1/deals')->assertOk()->assertJsonCount(9, 'data');
+        $this->assertCount(9, app(\App\Filament\Pages\DealFeed::class)->getViewData()['feed']['data']);
+        $this->getJson('/api/v1/alerts')->assertOk()->assertJsonCount(3, 'data');
+        $this->assertSame(9, DB::table('discovery_samples')->count());
+        $this->travel(5)->minutes();
+        $this->artisan('discovery:poll', ['--force' => true])->assertSuccessful();
+        $this->assertSame(3, DB::table('notifications')->count());
+        $this->assertSame(9, DB::table('discovery_samples')->count());
+        // Controlled price change stays in the isolated test database.
+        $this->travel(61)->minutes();
+        foreach ($catalogs as $category => $products) {
+            $rows = app(CatalogAdapter::class)->normalize(config('discovery.sources.ibyte-'.$category), $products);
+            foreach ($rows as &$row) {
+                $row['price'] *= 0.9;
+            }
+            unset($row);
+            app(DiscoveryIngestor::class)->ingest('ibyte-'.$category, $rows);
+        }
+        $this->getJson('/api/v1/deals')->assertOk()->assertJsonCount(9, 'data');
+        $this->getJson('/api/v1/alerts')->assertOk()->assertJsonCount(6, 'data');
+        Sanctum::actingAs(User::findOrFail(2), ['watches:read', 'alerts:read']);
+        $this->getJson('/api/v1/deals')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/alerts')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_email_alert_survives_provider_failure_without_losing_inbox_or_spamming(): void
+    {
+        SettingsHelper::$settings = ['notification_services' => ['mail' => ['enabled' => true]]];
+        User::findOrFail(1)->update(['email' => 'alerts@example.test', 'settings' => ['notifications' => ['mail' => ['enabled' => true]]]]);
+        $watch = $this->watch(1, ['max_price' => 100, 'channels' => ['mail']]);
+        $ingestor = app(DiscoveryIngestor::class);
+        $ingestor->ingest('retailer', $this->rows());
+        $ingestor->ingest('retailer', $this->rows());
+        $this->assertSame(1, DB::table('notifications')->count());
+        $this->assertSame(1, DB::table('alert_deliveries')->count());
+        config(['services.resend.key' => 'test-key']);
+        Http::fake(['api.resend.com/*' => Http::sequence()->push([], 503)->push(['id' => 'email-123'], 200)]);
+        $service = app(\App\Services\AlertDeliveryService::class);
+        $this->assertSame(1, $service->deliverDue()['retry']);
+        $this->assertSame('pending', DB::table('alert_deliveries')->value('status'));
+        $this->travel(2)->minutes();
+        $this->assertSame(1, $service->deliverDue()['accepted']);
+        $this->assertSame('email-123', DB::table('alert_deliveries')->value('provider_id'));
+        $service->deliverDue();
+        Http::assertSentCount(2);
+        $requests = Http::recorded();
+        $this->assertSame($requests[0][0]->header('Idempotency-Key'), $requests[1][0]->header('Idempotency-Key'));
+        $this->assertSame($requests[0][0]->data(), $requests[1][0]->data());
+        $this->travel(61)->minutes();
+        $ingestor->ingest('retailer', $this->rows(80));
+        $watch->update(['is_active' => false]);
+        $this->assertSame(1, $service->deliverDue()['cancelled']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_email_delivery_respects_user_opt_out_and_watch_channels(): void
+    {
+        SettingsHelper::$settings = ['notification_services' => ['mail' => ['enabled' => true]]];
+        $user = User::findOrFail(1);
+        $watch = $this->watch(1, ['max_price' => 100, 'channels' => ['app', 'mail']]);
+        app(DiscoveryIngestor::class)->ingest('retailer', $this->rows());
+        $this->assertSame(0, DB::table('alert_deliveries')->count());
+        $user->update(['email' => 'alerts@example.test', 'settings' => ['notifications' => ['mail' => ['enabled' => true]]]]);
+        $watch->update(['last_alerted_at' => null, 'rules' => ['max_price' => 100, 'channels' => ['app']]]);
+        $this->travel(1)->minutes();
+        app(DiscoveryIngestor::class)->ingest('retailer', $this->rows(80));
+        $this->assertSame(0, DB::table('alert_deliveries')->count());
+    }
+
+    public function test_email_outbox_rolls_back_with_the_observation_transaction(): void
+    {
+        SettingsHelper::$settings = ['notification_services' => ['mail' => ['enabled' => true]]];
+        User::findOrFail(1)->update(['email' => 'alerts@example.test', 'settings' => ['notifications' => ['mail' => ['enabled' => true]]]]);
+        $this->watch(1, ['max_price' => 100, 'channels' => ['app', 'mail']]);
+        DB::beginTransaction();
+        app(DiscoveryIngestor::class)->ingest('retailer', $this->rows());
+        $this->assertSame(1, DB::table('alert_deliveries')->count());
+        DB::rollBack();
+        $this->assertSame(0, DB::table('alert_deliveries')->count());
+        $this->assertSame(0, DB::table('notifications')->count());
+    }
+
+    public function test_permanent_email_errors_stop_and_user_opt_out_cancels_pending_mail(): void
+    {
+        SettingsHelper::$settings = ['notification_services' => ['mail' => ['enabled' => true]]];
+        $user = User::findOrFail(1);
+        $user->update(['email' => 'alerts@example.test', 'settings' => ['notifications' => ['mail' => ['enabled' => true]]]]);
+        config(['services.resend.key' => 'test-key']);
+        $service = app(\App\Services\AlertDeliveryService::class);
+        $message = ['title' => '[TEST] Alert', 'body' => 'Test alert', 'url' => 'https://store.example/product'];
+        $service->enqueue($user, $message, 'first-test');
+        Http::fake(['api.resend.com/*' => Http::response(['message' => 'Sender not verified'], 403)]);
+        $this->assertSame(1, $service->deliverDue()['failed']);
+        $service->deliverDue();
+        Http::assertSentCount(1);
+        $service->enqueue($user, $message, 'second-test');
+        $user->update(['settings' => ['notifications' => ['mail' => ['enabled' => false]]]]);
+        $this->assertSame(1, $service->deliverDue()['cancelled']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_ntfy_alerts_are_durable_retry_and_do_not_block_price_ingestion(): void
+    {
+        SettingsHelper::$settings = ['notification_services' => ['ntfy' => ['enabled' => true, 'server_url' => 'https://ntfy.example.test']]];
+        $user = User::findOrFail(1);
+        $user->update(['settings' => ['notifications' => ['ntfy' => ['enabled' => true, 'topic' => 'private-test-topic']]]]);
+        $watch = $this->watch(1, ['max_price' => 100, 'channels' => ['ntfy']]);
+        Http::fake(['ntfy.example.test' => Http::sequence()->push([], 503)->push(['id' => 'ntfy-123', 'event' => 'message'])]);
+        app(DiscoveryIngestor::class)->ingest('retailer', $this->rows());
+        Http::assertNothingSent();
+        $this->assertSame(1, DB::table('notifications')->count());
+        $this->assertSame(1, DB::table('alert_deliveries')->where('channel', 'ntfy')->count());
+        $service = app(\App\Services\AlertDeliveryService::class);
+        $this->assertSame(1, $service->deliverDue('ntfy')['retry']);
+        $this->travel(2)->minutes();
+        $this->assertSame(1, $service->deliverDue('ntfy')['accepted']);
+        $service->deliverDue('ntfy');
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => $request['topic'] === 'private-test-topic'
+            && $request['click'] === 'https://store.example/rtx/p'
+            && str_contains($request['message'], '90,00'));
+        $this->travel(61)->minutes();
+        app(DiscoveryIngestor::class)->ingest('retailer', $this->rows(80));
+        $user->update(['settings' => ['notifications' => ['ntfy' => ['enabled' => false, 'topic' => 'private-test-topic']]]]);
+        $this->assertSame(1, $service->deliverDue('ntfy')['cancelled']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_strict_alerts_wait_for_real_history_and_discount_while_feed_stays_visible(): void
+    {
+        config(['discovery.alerts.require_discount' => true]);
+        $this->watch(1, ['max_price' => 200]);
+        $ingestor = app(DiscoveryIngestor::class);
+        $ingestor->ingest('retailer', $this->rows(80));
+        $this->assertSame(1, DB::table('discovery_matches')->count());
+        $this->assertSame(0, DB::table('notifications')->count());
+        $offerId = DB::table('discovery_offers')->value('id');
+        for ($day = 1; $day <= 7; $day++) {
+            DB::table('discovery_samples')->insert(['offer_id' => $offerId, 'day' => now()->subDays($day)->toDateString(), 'price' => 100]);
+        }
+        $this->travel(1)->minutes();
+        // A first qualifying discount alerts even if the feed price has not changed.
+        $ingestor->ingest('retailer', $this->rows(80));
+        $this->assertSame(1, DB::table('notifications')->count());
+        $this->travel(61)->minutes();
+        $ingestor->ingest('retailer', $this->rows(210));
+        $this->travel(1)->seconds();
+        $ingestor->ingest('retailer', $this->rows(80));
+        // Losing and re-entering a feed match must not repeat the same alert.
+        $this->assertSame(1, DB::table('notifications')->count());
+        $this->travel(1)->seconds();
+        $ingestor->ingest('retailer', $this->rows(70));
+        $this->assertSame(2, DB::table('notifications')->count());
+    }
+
+    public function test_strict_policy_rejects_small_discounts_and_unsubscribed_products(): void
+    {
+        config(['discovery.alerts.require_discount' => true]);
+        $watch = $this->watch(1, ['max_price' => 200]);
+        $policy = app(\App\Services\Discovery\DiscountAlertPolicy::class);
+        $this->assertNull($policy->reason($watch, $this->rows(90)[0], array_fill(0, 7, 100), 'retailer'));
+        $this->assertNull($policy->reason($watch, $this->rows(50)[0], array_fill(0, 6, 100), 'retailer'));
+        $this->assertNotNull($policy->reason($watch, $this->rows(80)[0], array_fill(0, 7, 100), 'retailer'));
+        $watch->update(['config' => ['keywords' => ['RAM']]]);
+        $this->assertNull($policy->reason($watch, $this->rows(50)[0], array_fill(0, 7, 100), 'retailer'));
+    }
+
+    public function test_discovery_health_detects_stopped_polling_or_push_worker(): void
+    {
+        $this->getJson('/health/discovery')->assertStatus(503);
+        Cache::put('discovery:status:retailer', ['healthy' => true, 'checked_at' => now()->toIso8601String()]);
+        Cache::put('discovery:delivery:ntfy:heartbeat', now()->toIso8601String());
+        $this->getJson('/health/discovery')->assertOk()->assertJsonPath('healthy', true);
+        $this->travel(6)->minutes();
+        $this->getJson('/health/discovery')->assertStatus(503)->assertJsonPath('push_worker_healthy', false);
+    }
+
+    public function test_enabling_strict_policy_cancels_pending_non_discount_alerts(): void
+    {
+        SettingsHelper::$settings = ['notification_services' => ['mail' => ['enabled' => true]]];
+        User::findOrFail(1)->update(['email' => 'alerts@example.test', 'settings' => ['notifications' => ['mail' => ['enabled' => true]]]]);
+        $this->watch(1, ['max_price' => 100, 'channels' => ['app', 'mail']]);
+        app(DiscoveryIngestor::class)->ingest('retailer', $this->rows(90));
+        $this->assertSame(1, DB::table('alert_deliveries')->count());
+        config(['discovery.alerts.require_discount' => true]);
+        Http::fake();
+        $this->assertSame(1, app(\App\Services\AlertDeliveryService::class)->deliverDue()['cancelled']);
+        Http::assertNothingSent();
     }
 
     private function watch(int $user = 1, array $rules = ['max_price' => 100]): Watch
@@ -335,10 +547,10 @@ class DiscoveryTest extends TestCase
         SettingsHelper::$settings = ['notification_services' => ['fcm' => ['enabled' => true]]];
 
         $sent = [];
-        $this->app->instance(FcmService::class, new FcmService('server-key', 'https://fcm.invalid', function ($endpoint, $payload, $key) use (&$sent) {
+        $this->app->instance(FcmService::class, new FcmService(['project_id' => 'test-project', 'client_email' => 'test@example.test', 'private_key' => 'test-key'], function ($endpoint, $payload) use (&$sent) {
             $sent[] = $payload;
 
-            return ['success' => true];
+            return ['name' => 'projects/test-project/messages/test'];
         }));
 
         try {
@@ -346,10 +558,10 @@ class DiscoveryTest extends TestCase
             $this->assertSame(1, app(DiscoveryIngestor::class)->ingest('retailer', $this->rows()));
 
             $this->assertCount(1, $sent, 'a single push should be delivered to the registered device');
-            $this->assertSame('tok-1', $sent[0]['to']);
-            $this->assertStringStartsWith('Deal found:', $sent[0]['notification']['title']);
-            $this->assertSame('https://store.example/rtx/p', $sent[0]['data']['url']);
-            $this->assertSame('1', (string) $sent[0]['data']['watch_id']);
+            $this->assertSame('tok-1', $sent[0]['message']['token']);
+            $this->assertStringStartsWith('Deal found:', $sent[0]['message']['notification']['title']);
+            $this->assertSame('https://store.example/rtx/p', $sent[0]['message']['data']['url']);
+            $this->assertSame('1', (string) $sent[0]['message']['data']['watch_id']);
             // The database inbox is still written alongside the push.
             $this->assertSame(1, DB::table('notifications')->count());
         } finally {

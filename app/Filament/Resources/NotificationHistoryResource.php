@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\NotificationHistoryResource\Pages;
 use App\Models\Notification;
 use App\Models\User;
+use App\Notifications\DiscoveryDealNotification;
 use App\Notifications\PriceAlertNotification;
 use App\Notifications\ScrapeFailNotification;
 use App\Notifications\StockAlertNotification;
@@ -47,6 +48,7 @@ class NotificationHistoryResource extends Resource
     public static function typeMeta(): array
     {
         return [
+            DiscoveryDealNotification::class => ['label' => 'Deal found', 'color' => 'success', 'icon' => 'heroicon-m-tag'],
             PriceAlertNotification::class => ['label' => 'Price alert', 'color' => 'success', 'icon' => 'heroicon-m-tag'],
             StockAlertNotification::class => ['label' => 'Back in stock', 'color' => 'success', 'icon' => 'heroicon-m-check-circle'],
             ScrapeFailNotification::class => ['label' => 'Scrape error', 'color' => 'warning', 'icon' => 'heroicon-m-exclamation-triangle'],
@@ -142,7 +144,8 @@ class NotificationHistoryResource extends Resource
     {
         $actions = data_get($record->data, 'actions', []);
 
-        return collect($actions)->firstWhere('name', 'view')['url'] ?? null;
+        return collect($actions)->firstWhere('name', 'view')['url'] ??
+            ($record->type === DiscoveryDealNotification::class ? data_get($record->data, 'url') : null);
     }
 
     public static function getPages(): array

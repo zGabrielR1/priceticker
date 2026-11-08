@@ -8,6 +8,12 @@ import render_deploy as deploy
 
 
 class DeploymentTest(unittest.TestCase):
+    def test_image_context_excludes_local_notification_secrets(self):
+        ignored = (deploy.ROOT / ".dockerignore").read_text().splitlines()
+        for directory in ("source-probe", ".agents", ".codex"):
+            self.assertTrue(directory in ignored or "/" + directory in ignored,
+                            f"{directory} must not be copied into deployment images")
+
     def test_environment_reads_every_page_using_last_cursor(self):
         pages = [
             [{"envVar": {"key": "A", "value": "1"}, "cursor": "first"},

@@ -1,0 +1,170 @@
+{
+  "ssd": [
+    {
+      "productName": "SSD de 480GB Sata 3.0 OXYBR - OXYBR400/480",
+      "linkText": "ssd-480gb-sata-3-0-oxybr-oxybr400480",
+      "items": [
+        {
+          "itemId": "100023658",
+          "sellers": [
+            {
+              "sellerId": "1",
+              "commertialOffer": {
+                "Price": 529.9,
+                "AvailableQuantity": 99999
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productName": "SSD 480GB Get Sata III 2,5\" Leitura 500MB/s Gravação 400MB/s",
+      "linkText": "ssd-480gb-get-sata-iii-2-5-leitura-500mb-s-gravacao-400mb-s",
+      "items": [
+        {
+          "itemId": "100022868",
+          "sellers": [
+            {
+              "sellerId": "1",
+              "commertialOffer": {
+                "Price": 649.9,
+                "AvailableQuantity": 99999
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productName": "SSD 960GB Get Sata III 2,5\" Leitura 500MB/s Gravação 400MB/s",
+      "linkText": "ssd-960gb-get-sata-iii-2-5-leitura-500mb-s-gravacao-400mb-s",
+      "items": [
+        {
+          "itemId": "100022869",
+          "sellers": [
+            {
+              "sellerId": "1",
+              "commertialOffer": {
+                "Price": 899.9,
+                "AvailableQuantity": 99999
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "processor": [
+    {
+      "productName": "Processador AMD AM4 Ryzen 5 5500 3.6GHz 16MB - 100-100000457BOX",
+      "linkText": "processador-amd-am4-ryzen-5-5500-36ghz-16mb-100100000457box",
+      "items": [
+        {
+          "itemId": "100024056",
+          "sellers": [
+            {
+              "sellerId": "1",
+              "commertialOffer": {
+                "Price": 949.9,
+                "AvailableQuantity": 99999
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productName": "Processador Intel Core i7-12700 S1700, 12ª Geração, 2.1GHz, Cache 25MB LGA 1700 - BX8071512700",
+      "linkText": "processador-intel-core-i7-12700-s1700-12-geracao-2-1ghz-cache-25mb-lga-1700-bx8071512700",
+      "items": [
+        {
+          "itemId": "100020905",
+          "sellers": [
+            {
+              "sellerId": "1",
+              "commertialOffer": {
+                "Price": 2949.9,
+                "AvailableQuantity": 99999
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productName": "Processador Intel Core i3-12100F 3.3GHz (4.3GHz Turbo) 12MB, 12ª Geração, 4-Cores 8-Threads, LGA1700 - BX8071512100F",
+      "linkText": "processador-intel-core-i3-12100f-3-3ghz-4-3ghz-turbo-12mb-12-geracao-4-cores-8-threads-lga1700-bx8071512100f",
+      "items": [
+        {
+          "itemId": "100018776",
+          "sellers": [
+            {
+              "sellerId": "1",
+              "commertialOffer": {
+                "Price": 849.9,
+                "AvailableQuantity": 99999
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "ram": [
+    {
+      "productName": "Memória RAM Multilaser DDR3 8GB 1600mhz MM810",
+      "linkText": "memoria-ram-multilaser-ddr3-8gb-1600mhz-mm810",
+      "items": [
+        {
+          "itemId": "4625",
+          "sellers": [
+            {
+              "sellerId": "1",
+              "commertialOffer": {
+                "Price": 559.0,
+                "AvailableQuantity": 99999
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productName": "Memória Para Desktop DDR4 Synex, 8GB, 3200MHz, Preta - SYDSCD43200MHZ8GB",
+      "linkText": "memoria-para-desktop-ddr4-synex-8gb-3200mhz-preta-sydscd43200mhz8gb",
+      "items": [
+        {
+          "itemId": "100023925",
+          "sellers": [
+            {
+              "sellerId": "1",
+              "commertialOffer": {
+                "Price": 549.9,
+                "AvailableQuantity": 99999
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "productName": "Memória Para Desktop Brazil PC, 8GB DDR4, 3200 MHz - BPC3200D4CL22/8G",
+      "linkText": "memoria-para-desktop-brazil-pc-8gb-ddr4-3200-mhz-bpc3200d4cl22-8g",
+      "items": [
+        {
+          "itemId": "100023013",
+          "sellers": [
+            {
+              "sellerId": "1",
+              "commertialOffer": {
+                "Price": 849.9,
+                "AvailableQuantity": 99999
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

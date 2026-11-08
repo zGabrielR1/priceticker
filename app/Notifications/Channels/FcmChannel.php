@@ -39,6 +39,11 @@ class FcmChannel
             return;
         }
 
-        $this->fcm->sendToMany($tokens, $title, $body, $data);
+        foreach (array_unique($tokens) as $token) {
+            if (! $this->fcm->send($token, $title, $body, $data) && $this->fcm->lastError() === 'UNREGISTERED') {
+                // Remove only this account's stale token; other failures may be temporary.
+                Device::where('user_id', $notifiable->getKey())->where('fcm_token', $token)->delete();
+            }
+        }
     }
 }

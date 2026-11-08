@@ -4,6 +4,7 @@ namespace Tests\Feature\Filament;
 
 use App\Filament\Resources\NotificationHistoryResource;
 use App\Models\User;
+use App\Notifications\DiscoveryDealNotification;
 use App\Notifications\PriceAlertNotification;
 use App\Notifications\ScrapeFailNotification;
 use App\Notifications\StockAlertNotification;
@@ -30,6 +31,7 @@ class NotificationHistoryResourceTest extends TestCase
         $user = User::factory()->create();
         $other = User::factory()->create();
 
+        $this->makeNotification($user, DiscoveryDealNotification::class);
         $this->makeNotification($user, PriceAlertNotification::class);
         $this->makeNotification($user, StockAlertNotification::class);
         $this->makeNotification($user, ScrapeFailNotification::class);
@@ -42,7 +44,8 @@ class NotificationHistoryResourceTest extends TestCase
 
         $types = NotificationHistoryResource::getEloquentQuery()->pluck('type');
 
-        $this->assertCount(3, $types);
+        $this->assertCount(4, $types);
+        $this->assertContains(DiscoveryDealNotification::class, $types->all());
         $this->assertContains(PriceAlertNotification::class, $types->all());
         $this->assertContains(StockAlertNotification::class, $types->all());
         $this->assertContains(ScrapeFailNotification::class, $types->all());
@@ -61,10 +64,17 @@ class NotificationHistoryResourceTest extends TestCase
         $this->assertSame(0, NotificationHistoryResource::getEloquentQuery()->count());
     }
 
+    public function test_authenticated_user_can_open_the_price_feed(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->get('/admin/deal-feed')->assertOk()->assertSee('Your price feed');
+    }
+
     public function test_type_filter_metadata_covers_every_pricebuddy_notification()
     {
         $meta = NotificationHistoryResource::typeMeta();
 
+        $this->assertArrayHasKey(DiscoveryDealNotification::class, $meta);
         $this->assertArrayHasKey(PriceAlertNotification::class, $meta);
         $this->assertArrayHasKey(StockAlertNotification::class, $meta);
         $this->assertArrayHasKey(ScrapeFailNotification::class, $meta);

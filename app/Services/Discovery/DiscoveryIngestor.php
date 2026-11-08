@@ -57,19 +57,21 @@ class DiscoveryIngestor
 
                         continue;
                     }
-                    $previous = DB::table('discovery_matches')->where($key)->first();
+                    $previousAlert = DB::table('discovery_alert_states')->where($key)->first();
                     DB::table('discovery_matches')->updateOrInsert($key, [
                         'reason' => $reason, 'price' => $row['price'],
                         'expires_at' => $observedAt->addMinutes(config('discovery.ttl_minutes')),
                         'created_at' => $now, 'updated_at' => $now,
                     ]);
-                    // Only first matches or further price drops create an alert.
-                    // Same-price refreshes extend freshness without spamming the inbox.
-                    if ((! $previous || (float) $row['price'] < (float) $previous->price) && ! $watch->isOnCooldown()) {
+                    // Feed matches remain visible during history warm-up; notifications
+                    // require a verified discount on a currently subscribed watch.
+                    $alertReason = app(DiscountAlertPolicy::class)->reason($watch, $row, $history, $source);
+                    if ($alertReason !== null && (! $previousAlert || (float) $row['price'] < (float) $previousAlert->price) && ! $watch->isOnCooldown()) {
                         $user = $watch->user;
-                        if ($user instanceof User && in_array('app', $watch->channels(), true)) {
-                            $user->notify(new DiscoveryDealNotification($row, $reason, $watch->id, $observedAt->toIso8601String()));
+                        if ($user instanceof User && array_intersect(['app', 'mail', 'ntfy'], $watch->channels())) {
+                            $user->notify(new DiscoveryDealNotification($row, $alertReason, $watch->id, $observedAt->toIso8601String(), $watch->channels()));
                             $watch->update(['last_alerted_at' => $now]);
+                            DB::table('discovery_alert_states')->updateOrInsert($key, ['price' => $row['price'], 'alerted_at' => $now]);
                         }
                     }
                     $matches++;

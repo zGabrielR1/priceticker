@@ -79,6 +79,12 @@ fi
 # user (APP_USER_EMAIL / APP_USER_PASSWORD).
 php artisan buddy:init-db
 
+# Settings are required before provisioning an explicitly configured subscriber.
+php artisan migrate --path=database/settings --force
+if [ -n "${HARDWARE_ALERT_EMAIL:-}" ]; then
+    php artisan discovery:provision-hardware
+fi
+
 # The database is ready now, so the data-backed caches can be cleared/warmed.
 php artisan cache:clear >/dev/null
 php artisan optimize

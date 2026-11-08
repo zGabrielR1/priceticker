@@ -4,22 +4,33 @@ namespace App\Notifications;
 
 use App\Enums\NotificationMethods;
 use App\Models\User;
+use App\Notifications\Channels\AlertEmailChannel;
+use App\Notifications\Channels\AlertNtfyChannel;
 use App\Services\Helpers\NotificationsHelper;
 use Illuminate\Notifications\Notification;
 
 class DiscoveryDealNotification extends Notification
 {
-    public function __construct(private array $offer, private string $reason, private int $watchId, private ?string $observedAt = null) {}
+    public function __construct(private array $offer, private string $reason, private int $watchId, private ?string $observedAt = null, private array $watchChannels = ['app']) {}
 
     public function via(object $notifiable): array
     {
-        // The per-watch 'app' channel gate already ran before dispatch. The
-        // database inbox is always written; push is added only when the app-level
-        // FCM service is enabled, so discovery stays DB-only until a host configures it.
         $channels = ['database'];
 
-        if ($notifiable instanceof User && NotificationsHelper::isEnabled(NotificationMethods::Fcm)) {
+        if ($notifiable instanceof User && in_array('app', $this->watchChannels, true) && NotificationsHelper::isEnabled(NotificationMethods::Fcm)) {
             $channels[] = NotificationMethods::Fcm->getChannel();
+        }
+
+        if ($notifiable instanceof User && in_array('mail', $this->watchChannels, true)
+            && NotificationsHelper::isEnabled(NotificationMethods::Mail)
+            && NotificationsHelper::getUserEnabled($notifiable, NotificationMethods::Mail)) {
+            $channels[] = AlertEmailChannel::class;
+        }
+
+        if ($notifiable instanceof User && in_array('ntfy', $this->watchChannels, true)
+            && NotificationsHelper::isEnabled(NotificationMethods::Ntfy)
+            && NotificationsHelper::getUserEnabled($notifiable, NotificationMethods::Ntfy)) {
+            $channels[] = AlertNtfyChannel::class;
         }
 
         return $channels;
@@ -31,6 +42,7 @@ class DiscoveryDealNotification extends Notification
             'title' => $this->title(),
             'body' => $this->body(),
             'url' => $this->offer['url'],
+            'price' => (float) $this->offer['price'],
             'watch_id' => $this->watchId,
             'observed_at' => $this->observedAt(),
         ];

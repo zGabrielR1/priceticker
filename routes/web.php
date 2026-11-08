@@ -14,3 +14,5 @@ Route::prefix('admin/products')->name('filament.admin.resources.products.')
         Route::post('/{product}/fetch', [ProductController::class, 'fetch'])
             ->name('fetch');
     });
+
+Route::get('/health/discovery', \App\Http\Controllers\DiscoveryHealthController::class)->name('health.discovery');

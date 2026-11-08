@@ -20,3 +20,8 @@ scratch
 # Deployment credentials must never enter any image layer.
 envs/*
 !envs/.env.example
+
+# Local evaluation credentials, topic secrets and agent state.
+/source-probe
+.agents
+.codex

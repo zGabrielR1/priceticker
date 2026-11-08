@@ -8,3 +8,7 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote')->hourly();
 
 \Illuminate\Support\Facades\Schedule::command('discovery:poll')->everyMinute()->withoutOverlapping(10);
+
+\Illuminate\Support\Facades\Schedule::command('discovery:deliver-emails')->everyMinute()->withoutOverlapping(5);
+
+\Illuminate\Support\Facades\Schedule::command('discovery:deliver-push')->everyMinute()->withoutOverlapping(5);

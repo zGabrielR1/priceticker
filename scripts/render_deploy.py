@@ -214,6 +214,10 @@ def check_tree() -> int:
         if any(name == pattern or name.startswith(pattern + "/") for pattern in ignored):
             problems.append(f"{name} is excluded by .dockerignore but the image needs it")
 
+    for secret_directory in ("source-probe", ".agents", ".codex"):
+        if secret_directory not in ignored and "/" + secret_directory not in ignored:
+            problems.append(f"{secret_directory} contains local secrets and must be excluded by .dockerignore")
+
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8") \
         if (ROOT / "Dockerfile").is_file() else ""
     for needle in ("apache-vhost.conf", "npm ci", "pdo_pgsql"):
