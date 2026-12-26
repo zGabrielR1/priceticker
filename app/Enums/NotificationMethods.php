@@ -28,6 +28,8 @@ enum NotificationMethods: string
 
     case Ntfy = 'ntfy';
 
+    case Whatsapp = 'whatsapp';
+
     case Fcm = 'fcm';
 
     public function getChannel(): string

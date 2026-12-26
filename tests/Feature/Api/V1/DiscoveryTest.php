@@ -41,6 +41,7 @@ class DiscoveryTest extends TestCase
         (require database_path('migrations/2026_11_08_000000_create_alert_email_deliveries.php'))->up();
         (require database_path('migrations/2026_11_08_010000_generalize_alert_deliveries.php'))->up();
         (require database_path('migrations/2026_11_08_020000_create_discovery_alert_states.php'))->up();
+        (require database_path('migrations/2026_12_26_000000_create_comparator_tables.php'))->up();
         config(['discovery.alerts.require_discount' => false]);
         DB::table('users')->insert([['id' => 1], ['id' => 2]]);
         config(['discovery.sources' => ['retailer' => ['origin' => 'https://store.example', 'driver' => 'json']]]);
@@ -87,7 +88,8 @@ class DiscoveryTest extends TestCase
 
     public function test_hardware_feed_refresh_drop_notifications_and_account_isolation(): void
     {
-        config(['discovery.sources' => require config_path('discovery-hardware.php')]);
+        // The fixtures hold Ibyte's answers only.
+        config(['discovery.sources' => array_filter(require config_path('discovery-hardware.php'), fn (string $id): bool => in_array($id, ['ibyte-ssd', 'ibyte-processor', 'ibyte-ram'], true), ARRAY_FILTER_USE_KEY)]);
         DB::table('users')->where('id', 1)->update(['email' => 'hardware@example.test']);
         $this->artisan('discovery:watch-hardware', ['email' => 'hardware@example.test'])->assertSuccessful();
         $this->artisan('discovery:watch-hardware', ['email' => 'hardware@example.test'])->assertSuccessful();

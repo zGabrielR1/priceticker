@@ -9,13 +9,17 @@ class DeliverPushAlerts extends Command
 {
     protected $signature = 'discovery:deliver-push';
 
-    protected $description = 'Deliver pending ntfy alerts independently of price ingestion';
+    protected $description = 'Deliver pending ntfy and WhatsApp alerts independently of price ingestion';
 
     public function handle(AlertDeliveryService $service): int
     {
-        $counts = $service->deliverDue('ntfy');
-        $this->info(json_encode($counts, JSON_THROW_ON_ERROR));
+        $failed = 0;
+        foreach (['ntfy', 'whatsapp'] as $channel) {
+            $counts = $service->deliverDue($channel);
+            $this->info($channel.' '.json_encode($counts, JSON_THROW_ON_ERROR));
+            $failed += $counts['failed'];
+        }
 
-        return $counts['failed'] ? self::FAILURE : self::SUCCESS;
+        return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }

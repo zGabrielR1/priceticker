@@ -26,6 +26,7 @@ use App\Services\Helpers\IntegrationHelper;
 use App\Services\Helpers\LocaleHelper;
 use App\Services\Helpers\ScheduleHelper;
 use App\Services\Helpers\SecretSettingsHelper;
+use App\Services\WhatsAppClient;
 use App\Services\Helpers\SettingsHelper;
 use App\Services\OllamaService;
 use App\Services\SearchService;
@@ -313,6 +314,12 @@ class AppSettingsPage extends SettingsPage
             }
         }
 
+        $token = 'notification_services.whatsapp.access_token';
+        $prepared = SecretSettingsHelper::prepareForSave(data_get($data, $token), data_get(AppSettings::new()->toArray(), $token));
+        if (filled($prepared)) {
+            data_set($data, $token, $prepared);
+        }
+
         return $data;
     }
 
@@ -350,6 +357,7 @@ class AppSettingsPage extends SettingsPage
                             $this->getTelegramSettings(),
                             $this->getDiscordSettings(),
                             $this->getNtfySettings(),
+                            $this->getWhatsappSettings(),
                         ]),
 
                     Tab::make(__('Currency'))
@@ -673,6 +681,36 @@ class AppSettingsPage extends SettingsPage
                     ->hintIcon(Icons::Help->value, __('Optional. Only needed for protected self-hosted servers.')),
             ],
             __('Push notifications via ntfy. Each user subscribes to their own topic in their profile.'),
+        );
+    }
+
+    protected function getWhatsappSettings(): Section
+    {
+        $cloud = fn (Get $get): bool => $get('driver') === WhatsAppClient::CLOUD;
+
+        return self::makeSettingsSection(
+            'WhatsApp',
+            self::NOTIFICATION_SERVICES_KEY,
+            NotificationMethods::Whatsapp->value,
+            [
+                Select::make('driver')
+                    ->label(__('Service'))
+                    ->options([
+                        WhatsAppClient::CALLMEBOT => __('CallMeBot (free, personal use)'),
+                        WhatsAppClient::CLOUD => __('WhatsApp Business Cloud API (Meta)'),
+                    ])
+                    ->default(WhatsAppClient::CALLMEBOT)
+                    ->selectablePlaceholder(false)
+                    ->live(),
+                TextInput::make('phone_number_id')->label(__('Phone number ID'))->visible($cloud)->required($cloud),
+                TextInput::make('access_token')->label(__('Access token'))->password()->visible($cloud)
+                    ->formatStateUsing(fn (): ?string => null)
+                    ->hintIcon(Icons::Help->value, __('Stored encrypted. Leave blank to keep the saved token.')),
+                TextInput::make('template')->label(__('Approved template name'))->visible($cloud)->placeholder('queda_de_preco')
+                    ->hintIcon(Icons::Help->value, __('Its body needs three parameters: title, text and link.')),
+                TextInput::make('language')->label(__('Template language'))->visible($cloud)->placeholder('pt_BR'),
+            ],
+            __('Heavy price drops of favorites. Each user adds their number on the favorites page.'),
         );
     }
 

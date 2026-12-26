@@ -14,6 +14,8 @@ export default defineConfig({
                 'resources/css/filament/admin/theme.css',
                 'resources/scss/app.scss',
                 'resources/js/app.js',
+                'resources/css/site.css',
+                'resources/js/site.js',
             ],
             refresh: [
                 ...refreshPaths,

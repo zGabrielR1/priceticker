@@ -72,6 +72,8 @@ class NotificationsHelper
     public static function getEnabledChannels(User $user): Collection
     {
         return self::getEnabled()
+            // WhatsApp only carries heavy drops of favorites. FavoriteAlerts queues those.
+            ->except(NotificationMethods::Whatsapp->value)
             ->filter(fn ($service, $serviceName) => self::getUserEnabled($user, $serviceName))
             ->pluck('channel');
     }
@@ -89,7 +91,7 @@ class NotificationsHelper
     {
         $results = [];
 
-        foreach (self::getEnabled() as $serviceName => $service) {
+        foreach (self::getEnabled()->except(NotificationMethods::Whatsapp->value) as $serviceName => $service) {
             if ($serviceName === NotificationMethods::Database->value || ! self::getUserEnabled($user, $serviceName)) {
                 continue;
             }

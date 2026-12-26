@@ -106,6 +106,7 @@ class UserResource extends Resource
                 self::getTelegramSettings(),
                 self::getDiscordSettings(),
                 self::getNtfySettings(),
+                self::getWhatsappSettings(),
             ]);
     }
 
@@ -245,6 +246,19 @@ class UserResource extends Resource
                     ->rule(new PublicHttpUrl(allowPrivateHosts: false))
                     ->placeholder('https://discord.com/api/webhooks/...')
                     ->hintIcon(Icons::Help->value, __('Your own Discord channel webhook. Leave blank to use the default from settings.')),
+            ]
+        );
+    }
+
+    protected static function getWhatsappSettings(): Section
+    {
+        return self::makeSettingsSection(
+            'WhatsApp',
+            'settings.notifications',
+            NotificationMethods::Whatsapp->value,
+            [
+                TextInput::make('phone')->label(__('Phone number'))->required()->tel()->placeholder('5511999999999'),
+                TextInput::make('api_key')->label(__('CallMeBot API key'))->password()->revealable(),
             ]
         );
     }
