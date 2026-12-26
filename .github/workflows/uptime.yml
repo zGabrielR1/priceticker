@@ -16,21 +16,34 @@ concurrency:
 jobs:
   health:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 15
     steps:
       - name: Check application, login, and discovery
         env:
           BASE_URL: https://priceticker.onrender.com
         run: |
-          # Allow a cold start and report every endpoint that stays unhealthy.
+          # The free instance sleeps between runs. Its price data is stale when this
+          # check wakes it, and the first poll takes a few minutes. Wait for that poll
+          # and fail only when the service does not recover by the deadline.
+          wait_for() {
+            local path="$1" deadline=$((SECONDS + $2))
+            while true; do
+              if curl --fail --silent --show-error --output /tmp/body \
+                --connect-timeout 15 --max-time 60 "${BASE_URL}${path}"; then
+                echo "${path} is healthy after ${SECONDS}s"
+                return 0
+              fi
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                # The endpoint reports counts only, never account or product data.
+                curl --silent --max-time 60 "${BASE_URL}${path}" | head -c 500 || true
+                echo "::error::Production health check failed for ${path}"
+                return 1
+              fi
+              sleep 15
+            done
+          }
           failed=0
-          for path in /up /admin/login /health/discovery; do
-            if ! curl --fail --silent --show-error --output /dev/null \
-              --connect-timeout 15 --max-time 90 \
-              --retry 2 --retry-delay 5 --retry-max-time 100 \
-              "${BASE_URL}${path}"; then
-              echo "::error::Production health check failed for ${path}"
-              failed=1
-            fi
-          done
+          wait_for /up 180 || failed=1
+          wait_for /admin/login 60 || failed=1
+          wait_for /health/discovery 480 || failed=1
           exit "$failed"
