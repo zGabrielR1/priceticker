@@ -120,7 +120,7 @@ class CatalogAdapter
             return null;
         }
 
-        return $match[1] * (float) str_replace(['.', ','], ['', '.'], $match[2]) >= $price * 0.98 ? $plan : null;
+        return $price * 0.98 <= $match[1] * (float) str_replace(['.', ','], ['', '.'], $match[2]) ? $plan : null;
     }
 
     /** The longest interest-free plan, in the same words KaBuM uses. */

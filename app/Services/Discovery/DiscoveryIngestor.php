@@ -11,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use stdClass;
 
 /**
  * Stores one catalog snapshot. Rows are written in batches: the hosted database is a
@@ -65,7 +66,7 @@ class DiscoveryIngestor
     /**
      * Insert or update the offers and record the price of the day.
      *
-     * @return Collection<int, object> The offers this snapshot really updated, each with its earlier daily prices.
+     * @return Collection<int, stdClass> The offers this snapshot really updated, each with its earlier daily prices.
      */
     private function storeOffers(string $source, array $definition, Collection $batch, CarbonImmutable $observedAt, bool $announceNew): Collection
     {

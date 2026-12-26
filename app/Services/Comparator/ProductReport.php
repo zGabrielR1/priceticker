@@ -5,6 +5,7 @@ namespace App\Services\Comparator;
 use App\Models\CatalogProduct;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /** The price analysis and the history of one product. */
 class ProductReport
@@ -60,7 +61,7 @@ class ProductReport
         return ['days' => $days, 'stores' => $stores];
     }
 
-    /** @return Collection<int, object> */
+    /** @return Collection<int, stdClass> */
     public function log(CatalogProduct $product): Collection
     {
         return DB::table('price_events')->join('discovery_offers', 'discovery_offers.id', '=', 'price_events.offer_id')

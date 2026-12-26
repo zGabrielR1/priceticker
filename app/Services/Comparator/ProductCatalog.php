@@ -5,6 +5,7 @@ namespace App\Services\Comparator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use stdClass;
 
 /** Groups store offers into comparable products and keeps their price summary. */
 class ProductCatalog
@@ -16,7 +17,7 @@ class ProductCatalog
      * only when they carry the same part number or the same barcode.
      *
      * @param  array<int, array<string, mixed>>  $rows
-     * @param  Collection<string, object>  $known  The stored offers, by identity.
+     * @param  Collection<array-key, stdClass>  $known  The stored offers, by identity.
      * @return array<string, int> Offer identity to product ID.
      */
     public function link(array $rows, Collection $known, ?string $expectedCategory): array
@@ -143,7 +144,7 @@ class ProductCatalog
      * Offers in stock and confirmed recently, cheapest first, by product.
      *
      * @param  array<int, int>  $productIds
-     * @return Collection<int, Collection<int, object>>
+     * @return Collection<array-key, Collection<int, stdClass>>
      */
     public function currentOffers(array $productIds): Collection
     {

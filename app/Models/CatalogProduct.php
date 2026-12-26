@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?float $lowest_price
  * @property int $history_days
  * @property float $drop_percent
- * @property ?Carbon $best_checked_at  When the store with the best price was last read.
+ * @property ?Carbon $best_checked_at When the store with the best price was last read.
  * @property ?Carbon $checked_at
  */
 class CatalogProduct extends Model

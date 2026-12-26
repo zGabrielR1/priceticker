@@ -10,6 +10,7 @@ use App\Models\Store;
 use App\Services\Ai\AiProviderHealth;
 use App\Services\Helpers\CurrencyHelper;
 use App\Services\Helpers\IntegrationHelper;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Uri;
 use Throwable;
 
@@ -352,7 +353,7 @@ class MetaExtractionService
             'description' => data_get($result, 'description'),
             'availability' => data_get($result, 'availability'),
             'store' => data_get($result, 'store'),
-            'errors' => array_map(fn (array $error): array => \Illuminate\Support\Arr::only($error, ['message', 'code']), $result['errors'] ?? []),
+            'errors' => array_map(fn (array $error): array => Arr::only($error, ['message', 'code']), $result['errors'] ?? []),
         ];
     }
 }

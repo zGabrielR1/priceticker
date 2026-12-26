@@ -5,6 +5,7 @@ namespace Tests\Unit\Services;
 use App\Enums\ScraperService;
 use App\Models\Store;
 use App\Services\Ai\HealingContext;
+use App\Services\MetaExtractionService;
 use App\Services\ScrapeUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -102,7 +103,7 @@ class HostedScraperTest extends TestCase
         $store->save();
         Http::fake([self::URL => Http::response('Azion - Default error page', 403)]);
 
-        $result = \App\Services\MetaExtractionService::new()->extract(self::URL);
+        $result = MetaExtractionService::new()->extract(self::URL);
 
         $this->assertNull($result['price']);
         $this->assertSame([['message' => 'HTTP 403 response', 'code' => 403]], $result['errors']);

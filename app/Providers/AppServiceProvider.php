@@ -50,6 +50,7 @@ use Filament\Tables\Table;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Console\AboutCommand;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
@@ -104,11 +105,11 @@ class AppServiceProvider extends ServiceProvider
     protected function registerRateLimiters(): void
     {
         // Personal-use deployment: generous limits.
-        RateLimiter::for('api', function (\Illuminate\Http\Request $request) {
+        RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(1000)->by($request->user()?->id ?: $request->ip());
         });
 
-        RateLimiter::for('auth', function (\Illuminate\Http\Request $request) {
+        RateLimiter::for('auth', function (Request $request) {
             return Limit::perMinute(30)->by($request->ip());
         });
     }

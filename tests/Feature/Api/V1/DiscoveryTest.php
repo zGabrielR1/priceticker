@@ -2,12 +2,15 @@
 
 namespace Tests\Feature\Api\V1;
 
+use App\Filament\Pages\DealFeed;
 use App\Models\Device;
 use App\Models\User;
 use App\Models\Watch;
 use App\Notifications\DiscoveryDealNotification;
+use App\Services\AlertDeliveryService;
 use App\Services\Discovery\CatalogAdapter;
 use App\Services\Discovery\DealMatcher;
+use App\Services\Discovery\DiscountAlertPolicy;
 use App\Services\Discovery\DiscoveryIngestor;
 use App\Services\FcmService;
 use App\Services\Helpers\SettingsHelper;
@@ -17,6 +20,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -103,7 +107,7 @@ class DiscoveryTest extends TestCase
         $this->artisan('discovery:poll', ['--force' => true])->assertSuccessful();
         Sanctum::actingAs(User::findOrFail(1), ['watches:read', 'alerts:read']);
         $this->getJson('/api/v1/deals')->assertOk()->assertJsonCount(9, 'data');
-        $this->assertCount(9, app(\App\Filament\Pages\DealFeed::class)->getViewData()['feed']['data']);
+        $this->assertCount(9, app(DealFeed::class)->getViewData()['feed']['data']);
         $this->getJson('/api/v1/alerts')->assertOk()->assertJsonCount(3, 'data');
         $this->assertSame(9, DB::table('discovery_samples')->count());
         $this->travel(5)->minutes();
@@ -139,7 +143,7 @@ class DiscoveryTest extends TestCase
         $this->assertSame(1, DB::table('alert_deliveries')->count());
         config(['services.resend.key' => 'test-key']);
         Http::fake(['api.resend.com/*' => Http::sequence()->push([], 503)->push(['id' => 'email-123'], 200)]);
-        $service = app(\App\Services\AlertDeliveryService::class);
+        $service = app(AlertDeliveryService::class);
         $this->assertSame(1, $service->deliverDue()['retry']);
         $this->assertSame('pending', DB::table('alert_deliveries')->value('status'));
         $this->travel(2)->minutes();
@@ -190,7 +194,7 @@ class DiscoveryTest extends TestCase
         $user = User::findOrFail(1);
         $user->update(['email' => 'alerts@example.test', 'settings' => ['notifications' => ['mail' => ['enabled' => true]]]]);
         config(['services.resend.key' => 'test-key']);
-        $service = app(\App\Services\AlertDeliveryService::class);
+        $service = app(AlertDeliveryService::class);
         $message = ['title' => '[TEST] Alert', 'body' => 'Test alert', 'url' => 'https://store.example/product'];
         $service->enqueue($user, $message, 'first-test');
         Http::fake(['api.resend.com/*' => Http::response(['message' => 'Sender not verified'], 403)]);
@@ -214,7 +218,7 @@ class DiscoveryTest extends TestCase
         Http::assertNothingSent();
         $this->assertSame(1, DB::table('notifications')->count());
         $this->assertSame(1, DB::table('alert_deliveries')->where('channel', 'ntfy')->count());
-        $service = app(\App\Services\AlertDeliveryService::class);
+        $service = app(AlertDeliveryService::class);
         $this->assertSame(1, $service->deliverDue('ntfy')['retry']);
         $this->travel(2)->minutes();
         $this->assertSame(1, $service->deliverDue('ntfy')['accepted']);
@@ -261,7 +265,7 @@ class DiscoveryTest extends TestCase
     {
         config(['discovery.alerts.require_discount' => true]);
         $watch = $this->watch(1, ['max_price' => 200]);
-        $policy = app(\App\Services\Discovery\DiscountAlertPolicy::class);
+        $policy = app(DiscountAlertPolicy::class);
         $this->assertNull($policy->reason($watch, $this->rows(90)[0], array_fill(0, 7, 100), 'retailer'));
         $this->assertNull($policy->reason($watch, $this->rows(50)[0], array_fill(0, 6, 100), 'retailer'));
         $this->assertNotNull($policy->reason($watch, $this->rows(80)[0], array_fill(0, 7, 100), 'retailer'));
@@ -288,7 +292,7 @@ class DiscoveryTest extends TestCase
         $this->assertSame(1, DB::table('alert_deliveries')->count());
         config(['discovery.alerts.require_discount' => true]);
         Http::fake();
-        $this->assertSame(1, app(\App\Services\AlertDeliveryService::class)->deliverDue()['cancelled']);
+        $this->assertSame(1, app(AlertDeliveryService::class)->deliverDue()['cancelled']);
         Http::assertNothingSent();
     }
 
@@ -356,7 +360,7 @@ class DiscoveryTest extends TestCase
             try {
                 app(DiscoveryIngestor::class)->ingest('retailer', $this->rows(), $observed);
                 $this->fail('Invalid observation time accepted');
-            } catch (\Illuminate\Validation\ValidationException $e) {
+            } catch (ValidationException $e) {
                 $this->assertArrayHasKey('observed_at', $e->errors());
             }
         }

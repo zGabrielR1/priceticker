@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?Carbon $candidate_since
  * @property ?float $last_alert_price
  * @property ?Carbon $last_alerted_at
+ * @property-read ?User $user
+ * @property-read ?CatalogProduct $product
  */
 class Favorite extends Model
 {

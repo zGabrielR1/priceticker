@@ -10,6 +10,7 @@ use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use stdClass;
 
 /** The product lists of the public pages. */
 class ProductListing
@@ -113,7 +114,7 @@ class ProductListing
             ->orderByRaw('abs(best_price - ?)', [$product->best_price ?? $product->median_price ?? 0])->limit($limit)->get();
     }
 
-    /** @return SupportCollection<int, object> */
+    /** @return SupportCollection<int, stdClass> */
     public function recentEvents(int $limit): SupportCollection
     {
         return DB::table('price_events')->join('catalog_products', 'catalog_products.id', '=', 'price_events.product_id')

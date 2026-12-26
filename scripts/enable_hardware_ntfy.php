@@ -3,10 +3,12 @@
 // Apply only to the isolated evaluation, leaving hosted accounts unchanged.
 require __DIR__.'/../vendor/autoload.php';
 $app = require __DIR__.'/../bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$app->make(Kernel::class)->bootstrap();
 
+use App\Enums\NotificationMethods;
 use App\Models\User;
 use App\Notifications\Channels\NtfyChannel;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -30,7 +32,7 @@ if (Artisan::call('discovery:enable-ntfy', ['email' => $user->email, '--test' =>
     throw new RuntimeException(Artisan::output());
 }
 echo Artisan::output();
-$url = NtfyChannel::makeUrl(NtfyChannel::getSettings($user)['server_url'], $user->fresh()->getNotificationSettings(\App\Enums\NotificationMethods::Ntfy, 'topic'));
+$url = NtfyChannel::makeUrl(NtfyChannel::getSettings($user)['server_url'], $user->fresh()->getNotificationSettings(NotificationMethods::Ntfy, 'topic'));
 file_put_contents(base_path('source-probe/ntfy-subscription.txt'), $url."\n");
 chmod(base_path('source-probe/ntfy-subscription.txt'), 0600);
 $code = Artisan::call('discovery:deliver-push');
