@@ -50,7 +50,7 @@
     {{
         $getExtraAttributeBag()
             ->class([
-                'pb-expandable-stat__card flex-1 relative block rounded-xl rounded-tr-none bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 '.$wrapperStyle,
+                'pb-expandable-stat__card flex-1 relative block rounded-xl rounded-tr-none bg-white shadow-xs ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 '.$wrapperStyle,
             ])
     }}
     >
@@ -60,8 +60,13 @@
             <div
                 class="fi-wi-stats-overview-stat-value {{ $firstCardValueStyle }}"
             >
-                {{ $priceCache->hasVisiblePrice() ? $getValue() : __('Unavailable') }}
+                @if ($priceCache->hasVisiblePrice())
+                    {{ $getValue() }}<x-price-breakdown-marker :text="$priceCache->getPriceBreakdownText()" />
+                @else
+                    {{ __('Unavailable') }}
+                @endif
             </div>
+            <x-original-price :cache="$priceCache" class="block text-sm mt-1" />
         </div>
 
         <div class="flex items-center gap-x-2 justify-start">
@@ -110,8 +115,19 @@
         </div>
     @endif
 
-    @if ($priceCache->isUnavailable() || ! $priceCache->isLastScrapeSuccessful() || $priceCache->matchesNotification($product))
+    @if (filled($priceCache->getVariant()) || $priceCache->isUnavailable() || ! $priceCache->isLastScrapeSuccessful() || $priceCache->matchesNotification($product))
         <div class="mt-2 pb-4 inline-flex gap-2">
+            @if (filled($priceCache->getVariant()))
+                <div class="mb-2">
+                    @include('components.icon-badge', [
+                        'hoverText' => __('Stock and price are for this variant only'),
+                        'label' => $priceCache->getVariant(),
+                        'color' => 'gray',
+                        'icon' => 'heroicon-m-tag',
+                    ])
+                </div>
+            @endif
+
             @if ($priceCache->isUnavailable())
                 <div class="mb-2">
                     @include('components.icon-badge', [
@@ -131,7 +147,7 @@
                                 ? round($priceCache->getHoursSinceLastScrape(), 2)
                                 : 'never'
                         ]),
-                        'label' => __('Last scrape '.ceil($priceCache->getHoursSinceLastScrape()).'hrs ago'),
+                        'label' => __('Last scrape :hours hrs ago', ['hours' => ceil($priceCache->getHoursSinceLastScrape())]),
                         'color' => 'warning',
                     ])
                 </div>

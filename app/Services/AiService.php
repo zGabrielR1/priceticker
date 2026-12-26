@@ -9,11 +9,11 @@ use App\Services\Ai\AiProviderHealth;
 use App\Services\Ai\ConfiguredStructuredAgent;
 use App\Services\Ai\SecretRedactor;
 use App\Services\Helpers\IntegrationHelper;
+use App\Services\Helpers\SecretSettingsHelper;
 use Closure;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
-use Laravel\Ai\Responses\StructuredAgentResponse;
+use Laravel\Ai\Contracts\Tool;
 use Throwable;
 
 class AiService
@@ -52,7 +52,7 @@ class AiService
      * output, or null. Used for agentic flows (e.g. config self-healing).
      *
      * @param  Closure(JsonSchema): array<string, mixed>  $schema
-     * @param  array<int, \Laravel\Ai\Contracts\Tool>  $tools
+     * @param  array<int, Tool>  $tools
      * @return array<string, mixed>|null
      */
     public function runAgent(string $instructions, Closure $schema, string $prompt, array $tools, ?AiProviderConfigDto $provider = null, int $maxSteps = 25, ?int $timeout = null): ?array
@@ -87,7 +87,7 @@ class AiService
 
             $this->health->recordSuccess($provider);
 
-            return $response instanceof StructuredAgentResponse ? $response->toArray() : null;
+            return $response->toArray();
         } catch (Throwable $e) {
             $this->health->recordFailure($provider);
 
@@ -127,7 +127,7 @@ class AiService
 
             $this->health->recordSuccess($provider);
 
-            return $response instanceof StructuredAgentResponse ? $response->toArray() : null;
+            return $response->toArray();
         } catch (Throwable $e) {
             $this->health->recordFailure($provider);
 
@@ -180,7 +180,16 @@ class AiService
             return $e->getMessage();
         }
 
-        return $result === null ? 'The AI provider did not return a valid response.' : true;
+        if ($result === null) {
+            return __('The AI provider did not return a valid response.');
+        }
+
+        // The SDK turns an answer that is not JSON into an empty array.
+        if (! array_key_exists('ok', $result)) {
+            return __('The AI provider did not return the expected JSON. A self-hosted server (for example llama.cpp or vLLM) may ignore the structured output request. Use the ":type" provider type for it.', ['type' => AiProvider::OpenAICompatible->label()]);
+        }
+
+        return true;
     }
 
     /**
@@ -239,16 +248,6 @@ class AiService
 
     protected function decrypt(?string $value): ?string
     {
-        if (blank($value)) {
-            return null;
-        }
-
-        try {
-            return Crypt::decryptString($value);
-        } catch (Throwable) {
-            Log::warning('AI provider API key could not be decrypted; check APP_KEY and the stored credentials.');
-
-            return null;
-        }
+        return SecretSettingsHelper::decrypt($value);
     }
 }

@@ -1,11 +1,11 @@
 # Installation
 
-The recommended way to install PriceBuddy is via Docker. This will ensure that all 
-dependencies are installed and configured correctly. A `docker-compose.yml` file is
-provided to make this easy.
+Docker is the recommended way to install PriceBuddy. The Docker image includes every
+dependency, and the `docker-compose.yml` file starts the app, a MySQL database and the
+browser based scraper.
 
-Pre-built docker images can be found on Docker Hub for [PriceBuddy](https://hub.docker.com/r/jez500/pricebuddy)
-and [Seleniumbase Scrapper](https://hub.docker.com/r/jez500/seleniumbase-scrapper).
+The images are on Docker Hub: [PriceBuddy](https://hub.docker.com/r/jez500/pricebuddy)
+and [SeleniumBase Scrapper](https://hub.docker.com/r/jez500/seleniumbase-scrapper).
 
 ## Quick start
 
@@ -17,70 +17,185 @@ touch .env
 docker compose up -d
 ```
 
-Then visit `http://localhost:8080` in your browser. The default username is 
-`admin@example.com` and the default password is `admin`.
+The first start makes a random password for the admin user and prints it in the log.
+Find it with:
 
-NOTES:
-* You should look at the `docker-compose.yml` to ensure you are happy with the default
-  settings, ports, environment variables, etc.
-* If you are getting a 500 error, it is likely due to a missing `.env` file. You can
-  create an empty one next to the `docker-compose.yml` file with `touch .env`.
+```shell
+docker compose logs app | grep "Creating new user"
+```
+
+Open `http://localhost:8080` in your browser and sign in:
+
+* Email: `admin@example.com`
+* Password: the password from the log
+
+To choose the password yourself, set `APP_USER_PASSWORD` in `docker-compose.yml` before
+the first start. PriceBuddy does not accept `admin`, the password that older versions of
+`docker-compose.yml` set, and makes a random password instead.
+
+Before you start, read `docker-compose.yml` and check the ports, passwords and
+environment variables. The first start creates the database tables, the default stores
+and the admin user. `APP_USER_EMAIL` and `APP_USER_PASSWORD` set the admin user only
+on this first start.
+
+Create the `.env` file before the first start. Without it, Docker creates a directory
+called `.env`, and the app shows a 500 error.
+
+## Next steps
+
+1. Add your first product: select **Add product** and paste a product URL.
+2. Check the [settings](/settings.html): your default locale and currency, the
+   notification services, and optionally an AI provider.
+3. Turn on the notification methods you want: edit your user under **Users**. See
+   [notifications](/users.html#notifications).
+4. If a store does not work straight away, read [stores](/stores.html).
+
+## Updating
+
+Pull the new images and recreate the containers:
+
+```shell
+docker compose pull
+docker compose up -d
+```
+
+The app runs the database migrations and rebuilds its caches when it starts.
+
+## Other ways to deploy
+
+### One-click deploy on Railway
+
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/pricebuddy)
+
+The [Railway template](https://railway.com/deploy/pricebuddy) runs the `jez500/pricebuddy`
+image with MySQL and the `seleniumbase-scrapper` service on a private network. Each
+deployment gets its own `APP_KEY` and admin password. Sign in with `APP_USER_EMAIL` and the
+`APP_USER_PASSWORD` value from the variables of the service.
+
+### Installs without Docker
+
+Docker is the supported install path. To run PriceBuddy another way, use
+`docker/php.dockerfile` and `docker-compose.yml` as the reference for the services and
+PHP extensions that PriceBuddy needs.
+
+The Docker image builds the Laravel caches when it starts. If you install PriceBuddy
+another way, run `php artisan optimize` after each install or update. Also run it after
+you change `.env`, because the config cache keeps the old values.
+
+The Docker image also rebuilds the price and insights caches of every product when it
+starts. Without Docker, run `php artisan buddy:regenerate-price-cache` after each update.
+An update can change how these caches are calculated, and a paused product keeps its old
+cache until the next rebuild.
 
 ## Database
 
-The docker compose file includes a mysql database. You can use an external database if
-you prefer, see [Laravel documentation](https://laravel.com/docs/11.x/database#introduction)
-for supported databases. 
+The `docker-compose.yml` file includes a MySQL database. You can use an external database
+instead. The Docker image includes the `mysql` and `pgsql` drivers. SQLite is not
+supported, because PriceBuddy uses `json` columns. See the
+[Laravel database documentation](https://laravel.com/docs/13.x/database#introduction)
+for the connection settings.
 
-The docker image includes `mysql` and `pgsql` drivers. Note `sqllite` is not supported 
-due to the use of `json` columns.
+If the MySQL data folder uses many GB of disk, read
+[MySQL uses a lot of disk space](/faqs.html#mysql-uses-a-lot-of-disk-space).
 
-### MySQL binary logs
+## Persistent storage
 
-MySQL 8 writes binary logs (`binlog.000001`, `binlog.000002` and so on) by default
-and keeps them for 30 days. PriceBuddy does not need them, and they can use many GB
-of disk. The `docker-compose.yml` turns them off with `command: --skip-log-bin`
-on the `database` service.
-
-Without binary logs you cannot do a point-in-time recovery from them. If your backups
-use the binary logs, remove `command: --skip-log-bin` and keep logging on. Use the
-`PURGE BINARY LOGS` command below to control the disk use instead.
-
-If your `docker-compose.yml` is older and does not have this line:
-
-1. Add `command: --skip-log-bin` to the `database` service.
-2. Run `docker compose up -d` to recreate the database container.
-
-MySQL does not remove the old log files when logging is off. Removing them is optional.
-It frees the disk space, but it also removes the recovery history in those files.
-To remove them:
-
-```shell
-docker compose exec database sh -c 'rm -f /var/lib/mysql/binlog.*'
-```
-
-Do not delete these files while binary logging is still on. In that case, remove
-them through MySQL instead. This command removes the logs that are older than now.
-It keeps the log that MySQL is writing to:
-
-```shell
-docker compose exec database mysql -uroot -proot -e "PURGE BINARY LOGS BEFORE NOW();"
-```
-
-These commands use the root password from the default `docker-compose.yml`.
-Change `-proot` if you use a different password.
-
-## Persistent storage / volumes
-
-The docker compose file includes volumes for the database and the app. Not much is 
-stored in the app volume so it won't need a lot of space.
+The `docker-compose.yml` file has a volume for the database and a volume for the app
+storage. The app volume holds logs and uploaded files, so it needs little space.
 
 ## Environment variables
 
-You can refer to [.env.example](https://github.com/laravel/laravel/blob/11.x/.env.example)
-file for the environment variables that can be set.
+The variables in `docker-compose.yml` are enough for most installs. For the other
+variables, see [.env.example](https://github.com/jez500/pricebuddy/blob/main/.env.example)
+and the [settings](/settings.html) page.
 
-If you just use the variables set in the docker compose file, you should be good to go.
+### Interface language
+
+The interface is in English by default. To switch it, set `APP_LOCALE` in `.env`:
+
+* `APP_LOCALE=de` for German
+* `APP_LOCALE=fr` for French
+* `APP_LOCALE=it` for Italian
+* `APP_LOCALE=ar` for Arabic
+* `APP_LOCALE=ko` for Korean
+
+The translations are in `lang/<locale>.json`. Text without a translation stays in English.
+This setting is separate from the store locale in the settings. The store locale only
+controls how PriceBuddy reads and shows prices.
+
+## Reverse proxy configuration
+
+If you are using a reverse proxy (eg nginx) to access the app, you may have issues with
+the CSS and JS not loading. This is due to the app not being able to determine the
+correct URL to use. You can fix this by setting the `APP_URL` and `ASSET_URL` environment
+variables to the correct URL.
+
+### HTTPS / SSL-terminating proxies
+
+If your proxy terminates SSL (public HTTPS, but HTTP between the proxy and the
+container), the app trusts the proxy's forwarded headers by default (`TRUSTED_PROXIES=*`),
+so `X-Forwarded-Proto: https` is honoured and absolute URLs (such as the logout form)
+are generated over HTTPS. Ensure your proxy forwards `X-Forwarded-Proto` and, for
+HTTPS-only setups, set `SESSION_SECURE_COOKIE=true`.
+
+To restrict which proxies are trusted, set `TRUSTED_PROXIES` to a comma-separated list
+of proxy IPs instead of `*`.
+
+### Compression
+
+Turn on gzip or Brotli compression in your proxy. A dashboard or products list can
+send several megabytes of HTML. HTML compresses well, so pages load much faster over
+a slow connection, such as a VPN from a phone. In nginx, add `gzip on;` and
+`gzip_types text/html text/css application/javascript application/json;`.
+
+## Troubleshooting
+
+To see what the app is doing, read the log:
+
+```shell
+docker compose exec -it app cat /app/storage/logs/laravel.log
+```
+
+To show error details in the browser, set these variables. Turn them off again when you
+find the problem, because the error pages can show secrets:
+
+```shell
+APP_ENV=local
+APP_DEBUG=true
+```
+
+See also the [FAQs](/faqs.html).
+
+## Advanced configuration
+
+These settings are for special setups. Most installs do not need them.
+
+### Private and internal hosts
+
+PriceBuddy does not scrape a URL whose host is internal. This includes `localhost`,
+private networks such as `192.168.x.x` and `10.x.x.x`, link-local addresses such as
+the cloud metadata address `169.254.169.254`, and hostnames that resolve to these
+addresses. It stops a user from making the server read internal services.
+
+The HTTP scraper checks each redirect before it follows it. The browser scraper
+(**API**) runs in its own container and follows redirects itself. PriceBuddy checks
+the page that the browser ends on, and discards the page if that host is internal.
+The browser can still send a request to an internal host on the way, but the user
+does not see the reply. To stop those requests too, run the scraper container on a
+network that cannot reach your internal hosts.
+
+If you track products on a host in your own network, you can allow private hosts:
+
+```dotenv
+SCRAPER_ALLOW_PRIVATE_HOSTS=true
+```
+
+> **Warning:** with this setting, every user who can add a product or a store can make
+> the server send requests to your internal network. Use it only if you trust all users.
+
+This setting applies only to scraping. A user's own Discord webhook must always be on a
+public host. To send Discord notifications to a host in your own network, set the
+**Default webhook URL** in the Discord section of **Settings**. Only an admin can set it.
 
 ### URL matching
 
@@ -102,43 +217,11 @@ edit `config/url_matching.php` directly.
 > **Important:** the normalised key is stored on each URL when it is saved. After
 > changing either variable, run `php artisan urls:renormalize` to rebuild the stored
 > keys. Without it, existing URLs keep the old key and matching will silently miss.
-
-## Reverse proxy configuration
-
-If you are using a reverse proxy (eg nginx) to access the app, you may have issues with
-the CSS and JS not loading. This is due to the app not being able to determine the
-correct URL to use. You can fix this by setting the `APP_URL` and `ASSET_URL` environment
-variables to the correct URL.
-
-### HTTPS / SSL-terminating proxies
-
-If your proxy terminates SSL (public HTTPS, but HTTP between the proxy and the
-container), the app trusts the proxy's forwarded headers by default (`TRUSTED_PROXIES=*`),
-so `X-Forwarded-Proto: https` is honoured and absolute URLs (such as the logout form)
-are generated over HTTPS. Ensure your proxy forwards `X-Forwarded-Proto` and, for
-HTTPS-only setups, set `SESSION_SECURE_COOKIE=true`.
-
-To restrict which proxies are trusted, set `TRUSTED_PROXIES` to a comma-separated list
-of proxy IPs instead of `*`.
-
-## Debugging install
-
-The `docker-compose.yml` file has been tested to get you up and running quickly. You 
-should create an `.env` file next to the docker-compose file otherwise docker will
-create a directory. The installation should setup the database schema, add default 
-content and users.
-
-If you have any issues, you can run the following commands to see what is happening:
-
-```shell
-docker compose exec -it app cat /app/storage/logs/laravel.log
-```
-
-You can also enable debugging via environment variables:
-
-```shell
-APP_ENV=local
-APP_DEBUG=true
-```
-
-
+> `urls:renormalize` reads the cached config, so it uses the old values until the
+> cache is rebuilt. Do one of these first:
+>
+> - Docker, variable in `.env`: restart the app container.
+> - Docker, variable in the `environment` section of `docker-compose.yml`: run
+>   `docker compose up -d`. A restart keeps the old environment, but `up -d`
+>   recreates the container with the new one.
+> - Without Docker: run `php artisan optimize`.

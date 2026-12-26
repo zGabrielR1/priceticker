@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\AiFeature;
 use App\Enums\AiProvider;
+use App\Enums\ExchangeRateProvider;
 use App\Enums\Icons;
 use App\Enums\IntegratedServices;
 use App\Enums\NotificationMethods;
@@ -12,49 +13,79 @@ use App\Filament\Actions\Notifications\TestDiscordAction;
 use App\Filament\Actions\Notifications\TestGotifyAction;
 use App\Filament\Actions\Notifications\TestTelegramAction;
 use App\Filament\Traits\FormHelperTrait;
+use App\Filament\Traits\HasPhoneFormBar;
+use App\Jobs\RegeneratePriceCache;
+use App\Jobs\UpdateCurrencyConversionJob;
+use App\Livewire\ScraperProviderList;
 use App\Models\UrlResearch;
 use App\Rules\ValidCron;
 use App\Services\AiService;
+use App\Services\CurrencyConverter;
 use App\Services\Helpers\CurrencyHelper;
 use App\Services\Helpers\IntegrationHelper;
 use App\Services\Helpers\LocaleHelper;
 use App\Services\Helpers\ScheduleHelper;
+use App\Services\Helpers\SecretSettingsHelper;
+use App\Services\Helpers\SettingsHelper;
 use App\Services\OllamaService;
 use App\Services\SearchService;
 use App\Settings\AppSettings;
-use Filament\Forms\Components\Actions\Action;
-use Filament\Forms\Components\Group;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Tabs;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Form;
-use Filament\Forms\Get;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\SettingsPage;
-use Illuminate\Contracts\Encryption\DecryptException;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Livewire;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Once;
 use Illuminate\Support\Str;
+use Throwable;
 
 class AppSettingsPage extends SettingsPage
 {
     use FormHelperTrait;
+    use HasPhoneFormBar;
 
     const NOTIFICATION_SERVICES_KEY = 'notification_services';
 
     const INTEGRATED_SERVICES_KEY = 'integrated_services';
 
-    protected static ?string $navigationIcon = 'heroicon-o-cog-6-tooth';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-cog-6-tooth';
 
     protected static ?string $title = 'Settings';
 
-    protected static ?string $navigationGroup = 'System';
+    protected static string|\UnitEnum|null $navigationGroup = 'System';
 
     protected static string $settings = AppSettings::class;
+
+    public function getTitle(): string|Htmlable
+    {
+        return __(static::$title);
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return __(static::$title);
+    }
+
+    public static function getNavigationGroup(): ?string
+    {
+        return __(static::$navigationGroup);
+    }
 
     protected static ?int $navigationSort = 100;
 
@@ -72,10 +103,92 @@ class AppSettingsPage extends SettingsPage
 
     public function save(): void
     {
+        $conversionBefore = $this->currencyConversionState();
+
         parent::save();
 
         Cache::flush();
         Once::flush();
+        SettingsHelper::$settings = null;
+
+        // Changed conversion settings (or the default currency they convert into)
+        // change every displayed price, so fetch rates and rebuild the price caches.
+        if ($conversionBefore !== $this->currencyConversionState()) {
+            UpdateCurrencyConversionJob::dispatch();
+
+            Notification::make()
+                ->title(__('Currency conversion updated'))
+                ->body(__('Prices are being recalculated in the background.'))
+                ->success()
+                ->send();
+        }
+    }
+
+    /**
+     * The saved settings that decide how prices are converted.
+     *
+     * @return array<string, mixed>
+     */
+    protected function currencyConversionState(): array
+    {
+        // Read the settings as saved, not a copy cached earlier in the request.
+        SettingsHelper::$settings = null;
+        $converter = CurrencyConverter::new();
+        $converter->flush();
+
+        if (! $converter->isEnabled()) {
+            return ['enabled' => false];
+        }
+
+        $provider = $converter->provider();
+        $manualRates = $provider->isRemote() ? [] : $converter->manualRates();
+        ksort($manualRates);
+
+        return [
+            'provider' => $provider->value,
+            'currency' => $converter->targetCurrency(),
+            'manual_rates' => $manualRates,
+        ];
+    }
+
+    /**
+     * Download exchange rates now with the saved settings, then rebuild the price caches.
+     */
+    public function fetchExchangeRates(): void
+    {
+        $converter = CurrencyConverter::new();
+
+        if (! $converter->isEnabled() || ! $converter->provider()->isRemote()) {
+            Notification::make()->title(__('Save your settings first.'))->warning()->send();
+
+            return;
+        }
+
+        $results = $converter->syncRates();
+        $errors = collect($results)->filter(fn (array $result): bool => $result['error'] !== null);
+
+        if ($results === []) {
+            Notification::make()->title(__('No store uses a currency other than :currency.', ['currency' => $converter->targetCurrency()]))->info()->send();
+
+            return;
+        }
+
+        if (CurrencyConverter::ratesChanged($results)) {
+            RegeneratePriceCache::dispatch();
+        }
+
+        $summary = collect($results)
+            // The error text comes from the rate provider, so escape it before it is shown as HTML.
+            ->map(fn (array $result, string $currency): string => e($result['error'] === null
+                ? __(':currency: :count new rates', ['currency' => $currency, 'count' => $result['added']])
+                : $currency.': '.$result['error']))
+            ->implode('<br>');
+
+        Notification::make()
+            ->title($errors->isEmpty() ? __('Exchange rates updated') : __('Some exchange rates could not be fetched'))
+            ->body(new HtmlString($summary))
+            ->status($errors->isEmpty() ? 'success' : 'warning')
+            ->send();
     }
 
     /**
@@ -84,7 +197,7 @@ class AppSettingsPage extends SettingsPage
     public function refreshOllamaModelsFor(string $providerId, ?string $baseUrl): void
     {
         if (blank($baseUrl)) {
-            Notification::make()->title('Enter the Ollama base URL first.')->warning()->send();
+            Notification::make()->title(__('Enter the Ollama base URL first.'))->warning()->send();
 
             return;
         }
@@ -93,11 +206,11 @@ class AppSettingsPage extends SettingsPage
             $this->ollamaModels[$providerId] = OllamaService::new()->listModels($baseUrl);
 
             Notification::make()
-                ->title('Loaded '.count($this->ollamaModels[$providerId]).' Ollama model(s).')
+                ->title(trans_choice('Loaded :count Ollama model.|Loaded :count Ollama models.', count($this->ollamaModels[$providerId]), ['count' => count($this->ollamaModels[$providerId])]))
                 ->success()
                 ->send();
-        } catch (\Throwable) {
-            Notification::make()->title('Could not reach Ollama')->body("No response from {$baseUrl}.")->danger()->send();
+        } catch (Throwable) {
+            Notification::make()->title(__('Could not reach Ollama'))->body(__('No response from :url.', ['url' => $baseUrl]))->danger()->send();
         }
     }
 
@@ -110,7 +223,7 @@ class AppSettingsPage extends SettingsPage
             ->first(fn ($p): bool => $p->id === $providerId);
 
         if ($provider === null) {
-            Notification::make()->title('Save your settings before testing this provider.')->warning()->send();
+            Notification::make()->title(__('Save your settings before testing this provider.'))->warning()->send();
 
             return;
         }
@@ -118,12 +231,55 @@ class AppSettingsPage extends SettingsPage
         $result = AiService::new()->testProviderConfig($provider);
 
         if ($result === true) {
-            Notification::make()->title('Connection succeeded')->success()->send();
+            Notification::make()->title(__('Connection succeeded'))->success()->send();
 
             return;
         }
 
-        Notification::make()->title('Connection failed')->body($result)->danger()->send();
+        Notification::make()->title(__('Connection failed'))->body($result)->danger()->send();
+    }
+
+    /**
+     * Record on each manual rate the default currency it was entered for (entered_for).
+     * A rate that is new or edited gets the current default currency. A rate that is
+     * unchanged keeps the currency it was entered for, so after the default currency
+     * changes, each rate stays unused until that rate itself is entered again.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function stampManualRates(array $data): array
+    {
+        $key = CurrencyConverter::SETTINGS_KEY.'.manual_rates';
+        $rows = data_get($data, $key);
+
+        if (! is_array($rows)) {
+            return $data;
+        }
+
+        $target = strtoupper((string) data_get($data, 'default_locale_settings.currency', CurrencyHelper::getCurrency()));
+        $saved = collect((array) data_get(AppSettings::new()->toArray(), $key, []))
+            ->filter(fn ($row): bool => is_array($row) && filled($row['currency'] ?? null))
+            ->keyBy(fn (array $row): string => strtoupper((string) $row['currency']));
+
+        foreach ($rows as $index => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $previous = $saved->get(strtoupper((string) ($row['currency'] ?? '')));
+            $unchanged = $previous !== null
+                && filled($previous['entered_for'] ?? null)
+                && is_numeric($previous['rate'] ?? null)
+                && is_numeric($row['rate'] ?? null)
+                && round((float) $previous['rate'], 10) === round((float) $row['rate'], 10);
+
+            $rows[$index]['entered_for'] = $unchanged ? strtoupper((string) $previous['entered_for']) : $target;
+        }
+
+        data_set($data, $key, $rows);
+
+        return $data;
     }
 
     /**
@@ -132,6 +288,8 @@ class AppSettingsPage extends SettingsPage
      */
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        $data = $this->stampManualRates($data);
+
         $existingProviders = collect(
             data_get(AppSettings::new()->toArray(), 'integrated_services.ai.providers', [])
         );
@@ -147,50 +305,42 @@ class AppSettingsPage extends SettingsPage
             $keyPath = "integrated_services.ai.providers.{$index}.api_key";
             $submitted = data_get($data, $keyPath);
 
-            if (filled($submitted)) {
-                try {
-                    // Already-encrypted value — leave as-is (idempotent).
-                    Crypt::decryptString($submitted);
-                } catch (DecryptException) {
-                    data_set($data, $keyPath, Crypt::encryptString($submitted));
-                }
-
-                continue;
-            }
-
-            // Blank submission: restore the stored ciphertext for this provider id.
             $storedKey = $existingProviders->firstWhere('id', $provider['id'] ?? null)['api_key'] ?? null;
+            $prepared = SecretSettingsHelper::prepareForSave($submitted, $storedKey);
 
-            if (filled($storedKey)) {
-                data_set($data, $keyPath, $storedKey);
+            if (filled($prepared)) {
+                data_set($data, $keyPath, $prepared);
             }
         }
 
         return $data;
     }
 
-    public function form(Form $form): Form
+    public function form(Schema $schema): Schema
     {
-        return $form->schema([
-            Tabs::make('Settings')
+        return $schema->components([
+            Tabs::make(__('Settings'))
                 ->persistTabInQueryString()
+                ->contained(false)
                 ->columnSpanFull()
                 ->tabs([
-                    Tabs\Tab::make('General')
+                    Tab::make(__('General'))
                         ->icon('heroicon-o-cog-6-tooth')
                         ->schema([
                             $this->getLocaleSection(),
                             $this->getLoggingSection(),
                         ]),
 
-                    Tabs\Tab::make('Scraping')
+                    Tab::make(__('Scraping'))
                         ->icon('heroicon-o-magnifying-glass')
                         ->schema([
                             $this->getScrapeSection(),
                             $this->getSearXngSettings(),
+                            Livewire::make(ScraperProviderList::class)
+                                ->key('scraper-provider-list'),
                         ]),
 
-                    Tabs\Tab::make('Notifications')
+                    Tab::make(__('Notifications'))
                         ->icon('heroicon-o-bell')
                         ->schema([
                             $this->getEmailSettings(),
@@ -202,7 +352,13 @@ class AppSettingsPage extends SettingsPage
                             $this->getNtfySettings(),
                         ]),
 
-                    Tabs\Tab::make('AI')
+                    Tab::make(__('Currency'))
+                        ->icon('heroicon-o-currency-dollar')
+                        ->schema([
+                            $this->getCurrencyConversionSection(),
+                        ]),
+
+                    Tab::make(__('AI'))
                         ->icon('heroicon-o-sparkles')
                         ->schema([
                             $this->getAiSettings(),
@@ -211,82 +367,144 @@ class AppSettingsPage extends SettingsPage
         ]);
     }
 
-    protected function getScrapeSection(): Group
+    protected function getScrapeSection(): Section
     {
-        return Group::make([
-            self::makeSettingsHeading('Scrape Settings', __('Settings for scraping')),
+        return self::makeSection('Scrape Settings', __('When product pages are fetched, and how failed fetches are retried.'), [
+            TextInput::make('scrape_schedule')
+                ->label(__('Fetch schedule'))
+                ->hintIcon(Icons::Help->value, __('Cron expression to control scraping. Use https://crontab.guru to build an expression.'))
+                ->rule(new ValidCron)
+                ->live()
+                ->helperText(fn (Get $get) => ScheduleHelper::parseCronExpression($get('scrape_schedule')))
+                ->required(),
+            TextInput::make('scrape_cache_ttl')
+                ->label(__('Scrape cache ttl'))
+                ->hintIcon(Icons::Help->value, __('After a page is scraped, how many minutes will be the page html be cached for'))
+                ->numeric()
+                ->minValue(1)
+                ->required(),
+            TextInput::make('sleep_seconds_between_scrape')
+                ->label(__('Seconds to wait before fetching next page'))
+                ->hintIcon(Icons::Help->value, __('It is recommended to wait a few seconds between fetching pages to prevent being blocked'))
+                ->numeric()
+                ->minValue(1)
+                ->required(),
+            TextInput::make('max_attempts_to_scrape')
+                ->label(__('Max scrape attempts'))
+                ->hintIcon(Icons::Help->value, __('How many times to attempt to scrape a page before giving up'))
+                ->numeric()
+                ->minValue(1)
+                ->required(),
+            TextInput::make('scrape_retry_max_attempts')
+                ->label(__('Max scrape attempts (incl. retries)'))
+                ->hintIcon(Icons::Help->value, __('Total scrape attempts for a failed URL, including the original. Set to 1 to disable delayed retries.'))
+                ->integer()
+                ->minValue(1)
+                ->required(),
+            TextInput::make('scrape_retry_delay_minutes')
+                ->label(__('Minutes between retry attempts'))
+                ->hintIcon(Icons::Help->value, __('How long to wait before retrying a failed URL scrape'))
+                ->integer()
+                ->minValue(1)
+                ->required(),
+        ]);
+    }
+
+    protected function getLocaleSection(): Section
+    {
+        return self::makeSection('Locale', __('The default locale and currency for reading and showing prices.'), self::getLocaleFormFields('default_locale_settings'));
+    }
+
+    protected function getCurrencyConversionSection(): Section
+    {
+        $target = CurrencyHelper::getCurrency();
+
+        return self::makeSection('Currency conversion', __(
+            'Show prices from stores in other currencies in :currency, so you can compare stores and alerts work across currencies. Each price uses the exchange rate from the day it was found. Stored prices do not change, so turning this off shows the original prices again.',
+            ['currency' => $target]
+        ), [
             Group::make([
-                TextInput::make('scrape_schedule')
-                    ->label('Fetch schedule')
-                    ->hintIcon(Icons::Help->value, 'Cron expression to control scraping. Use https://crontab.guru to build an expression.')
-                    ->rule(new ValidCron)
-                    ->live()
-                    ->helperText(fn (Get $get) => ScheduleHelper::parseCronExpression($get('scrape_schedule')))
-                    ->required(),
-                TextInput::make('scrape_cache_ttl')
-                    ->label('Scrape cache ttl')
-                    ->hintIcon(Icons::Help->value, 'After a page is scraped, how many minutes will be the page html be cached for')
-                    ->numeric()
-                    ->minValue(1)
-                    ->required(),
-                TextInput::make('sleep_seconds_between_scrape')
-                    ->label('Seconds to wait before fetching next page')
-                    ->hintIcon(Icons::Help->value, 'It is recommended to wait a few seconds between fetching pages to prevent being blocked')
-                    ->numeric()
-                    ->minValue(1)
-                    ->required(),
-                TextInput::make('max_attempts_to_scrape')
-                    ->label('Max scrape attempts')
-                    ->hintIcon(Icons::Help->value, 'How many times to attempt to scrape a page before giving up')
-                    ->numeric()
-                    ->minValue(1)
-                    ->required(),
-                TextInput::make('scrape_retry_max_attempts')
-                    ->label('Max scrape attempts (incl. retries)')
-                    ->hintIcon(Icons::Help->value, 'Total scrape attempts for a failed URL, including the original. Set to 1 to disable delayed retries.')
-                    ->integer()
-                    ->minValue(1)
-                    ->required(),
-                TextInput::make('scrape_retry_delay_minutes')
-                    ->label('Minutes between retry attempts')
-                    ->hintIcon(Icons::Help->value, 'How long to wait before retrying a failed URL scrape')
-                    ->integer()
-                    ->minValue(1)
-                    ->required(),
-            ])->columns(2),
-        ]);
+                Toggle::make('enabled')
+                    ->label(__('Convert prices to :currency', ['currency' => $target]))
+                    ->live(),
+
+                Group::make([
+                    Radio::make('provider')
+                        ->label(__('Exchange rates'))
+                        ->options(collect(ExchangeRateProvider::cases())
+                            ->mapWithKeys(fn (ExchangeRateProvider $provider): array => [$provider->value => $provider->getLabel()])
+                            ->all())
+                        ->descriptions(collect(ExchangeRateProvider::cases())
+                            ->mapWithKeys(fn (ExchangeRateProvider $provider): array => [$provider->value => $provider->getDescription()])
+                            ->all())
+                        ->default(ExchangeRateProvider::Frankfurter->value)
+                        ->required()
+                        ->live(),
+
+                    Repeater::make('manual_rates')
+                        ->label(__('Manual rates'))
+                        ->addActionLabel(__('Add rate'))
+                        ->helperText(fn (): string => ($stale = CurrencyConverter::new()->staleManualRates())
+                            ? __('The rates for :list were entered for another default currency, so they are not used. Enter them again in :currency.', ['list' => implode(', ', array_keys($stale)), 'currency' => $target])
+                            : __('How many :currency one unit of each currency is worth.', ['currency' => $target]))
+                        ->visible(fn (Get $get): bool => $get->enum('provider', ExchangeRateProvider::class, true) === ExchangeRateProvider::Manual)
+                        ->schema([
+                            Select::make('currency')
+                                ->label(__('Currency'))
+                                ->searchable()
+                                ->options(LocaleHelper::getAllCurrencyLocalesAsOptions())
+                                ->required()
+                                ->distinct(),
+                            TextInput::make('rate')
+                                ->label(__('Value of 1 unit in :currency', ['currency' => $target]))
+                                ->numeric()
+                                ->minValue(0.000001)
+                                ->required(),
+                        ])
+                        ->columns(2),
+
+                    Section::make(__('Rates in use'))
+                        ->compact()
+                        ->schema([
+                            Placeholder::make('rates_status')
+                                ->hiddenLabel()
+                                ->columnSpanFull()
+                                ->content(fn (): HtmlString => new HtmlString(view('filament.pages.settings.exchange-rates-status', [
+                                    'converter' => CurrencyConverter::new(),
+                                ])->render())),
+
+                            Actions::make([
+                                Action::make('fetchExchangeRates')
+                                    ->label(__('Fetch rates now'))
+                                    ->icon('heroicon-m-arrow-path')
+                                    ->color('gray')
+                                    ->action(fn (AppSettingsPage $livewire) => $livewire->fetchExchangeRates()),
+                            ])->visible(fn (Get $get): bool => $get->enum('provider', ExchangeRateProvider::class, true) !== ExchangeRateProvider::Manual),
+                        ]),
+                ])->hidden(fn (Get $get): bool => ! $get('enabled')),
+            ])->statePath(CurrencyConverter::SETTINGS_KEY)->columnSpanFull(),
+        ], columns: 1);
     }
 
-    protected function getLocaleSection(): Group
+    protected function getLoggingSection(): Section
     {
-        return Group::make([
-            self::makeSettingsHeading('Locale', __('Default region and locale settings')),
-            Group::make(self::getLocaleFormFields('default_locale_settings'))->columns(2),
+        return self::makeSection('Logging', __('How long log messages are kept.'), [
+            Select::make('log_retention_days')
+                ->label(__('Log retention days'))
+                ->options([
+                    7 => trans_choice(':count day|:count days', 7),
+                    14 => trans_choice(':count day|:count days', 14),
+                    30 => trans_choice(':count day|:count days', 30),
+                    90 => trans_choice(':count day|:count days', 90),
+                    180 => trans_choice(':count day|:count days', 180),
+                    365 => trans_choice(':count day|:count days', 365),
+                ])
+                ->hintIcon(Icons::Help->value, __('How many days to keep logs for'))
+                ->required(),
         ]);
     }
 
-    protected function getLoggingSection(): Group
-    {
-        return Group::make([
-            self::makeSettingsHeading('Logging', __('Settings for logging')),
-            Group::make([
-                Select::make('log_retention_days')
-                    ->label('Log retention days')
-                    ->options([
-                        7 => '7 days',
-                        14 => '14 days',
-                        30 => '30 days',
-                        90 => '90 days',
-                        180 => '180 days',
-                        365 => '365 days',
-                    ])
-                    ->hintIcon(Icons::Help->value, 'How many days to keep logs for')
-                    ->required(),
-            ])->columns(2),
-        ]);
-    }
-
-    protected function getEmailSettings(): Group
+    protected function getEmailSettings(): Section
     {
         return self::makeSettingsSection(
             'Email',
@@ -294,40 +512,39 @@ class AppSettingsPage extends SettingsPage
             NotificationMethods::Mail->value,
             [
                 TextInput::make('smtp_host')
-                    ->label('SMTP host')
-                    ->hintIcon(Icons::Help->value, 'Host domain or IP address of the SMTP server')
+                    ->label(__('SMTP host'))
+                    ->hintIcon(Icons::Help->value, __('Host domain or IP address of the SMTP server'))
                     ->required(),
                 TextInput::make('smtp_port')
-                    ->label('SMTP Port')
-                    ->hintIcon(Icons::Help->value, 'The port of the SMTP server')
+                    ->label(__('SMTP port'))
+                    ->hintIcon(Icons::Help->value, __('The port of the SMTP server'))
                     ->required()
                     ->default('25'),
                 TextInput::make('smtp_user')
-                    ->label('SMTP Username')
-                    ->hintIcon(Icons::Help->value, 'The optional username for the SMTP server'),
+                    ->label(__('SMTP username'))
+                    ->hintIcon(Icons::Help->value, __('The optional username for the SMTP server')),
                 TextInput::make('smtp_password')
                     ->password()
-                    ->label('SMTP Password')
-                    ->hintIcon(Icons::Help->value, 'The optional password for the SMTP server'),
+                    ->label(__('SMTP password'))
+                    ->hintIcon(Icons::Help->value, __('The optional password for the SMTP server')),
                 TextInput::make('from_address')
                     ->required()
-                    ->label('From address')
-                    ->hintIcon(Icons::Help->value, 'The email address to send emails from'),
+                    ->label(__('From address'))
+                    ->hintIcon(Icons::Help->value, __('The email address to send emails from')),
                 Select::make('encryption')
-                    ->label('Encryption')
-                    ->placeholder('None')
+                    ->label(__('Encryption'))
+                    ->placeholder(__('None'))
                     ->options([
                         'tls' => 'TLS',
                         'ssl' => 'SSL',
                     ])
-                    ->hintIcon(Icons::Help->value, 'The encryption method to use when sending emails'),
+                    ->hintIcon(Icons::Help->value, __('The encryption method to use when sending emails')),
             ],
-            __('SMTP settings for sending emails'),
-            flat: true
+            __('SMTP settings for sending emails.'),
         );
     }
 
-    protected function getPushoverSettings(): Group
+    protected function getPushoverSettings(): Section
     {
         return self::makeSettingsSection(
             'Pushover',
@@ -335,16 +552,15 @@ class AppSettingsPage extends SettingsPage
             NotificationMethods::Pushover->value,
             [
                 TextInput::make('token')
-                    ->label('Pushover token')
+                    ->label(__('Pushover token'))
                     ->hint(new HtmlString('<a href="https://pushover.net/apps/build" target="_blank">Create an application</a>'))
                     ->required(),
             ],
-            __('Push notifications via Pushover'),
-            flat: true
+            __('Push notifications via Pushover.'),
         );
     }
 
-    protected function getGotifySettings(): Group
+    protected function getGotifySettings(): Section
     {
         return self::makeSettingsSection(
             'Gotify',
@@ -352,11 +568,11 @@ class AppSettingsPage extends SettingsPage
             NotificationMethods::Gotify->value,
             [
                 TextInput::make('url')
-                    ->label('Gotify server URL')
+                    ->label(__('Gotify server URL'))
                     ->placeholder('https://gotify.example.com')
                     ->required(),
                 TextInput::make('token')
-                    ->label('Application token')
+                    ->label(__('Application token'))
                     ->required()
                     ->password()
                     ->suffixAction(
@@ -364,12 +580,11 @@ class AppSettingsPage extends SettingsPage
                             ->setSettings(fn () => $this->form->getState()['notification_services']['gotify'] ?? []),
                     ),
             ],
-            __('Push notifications via Gotify'),
-            flat: true
+            __('Push notifications via Gotify.'),
         );
     }
 
-    protected function getAppriseSettings(): Group
+    protected function getAppriseSettings(): Section
     {
         return self::makeSettingsSection(
             'Apprise',
@@ -377,23 +592,22 @@ class AppSettingsPage extends SettingsPage
             NotificationMethods::Apprise->value,
             [
                 TextInput::make('url')
-                    ->label('Apprise API server URL')
+                    ->label(__('Apprise API server URL'))
                     ->placeholder('https://apprise.example.com')
                     ->required(),
                 TextInput::make('token')
-                    ->label('Configuration token')
+                    ->label(__('Configuration token'))
                     ->required()
                     ->suffixAction(
                         TestAppriseAction::make()
                             ->setSettings(fn () => data_get($this->form->getState(), 'notification_services.apprise', [])),
                     ),
             ],
-            __('Push notifications via Apprise'),
-            flat: true
+            __('Push notifications via Apprise.'),
         );
     }
 
-    protected function getTelegramSettings(): Group
+    protected function getTelegramSettings(): Section
     {
         return self::makeSettingsSection(
             'Telegram',
@@ -401,22 +615,21 @@ class AppSettingsPage extends SettingsPage
             NotificationMethods::Telegram->value,
             [
                 TextInput::make('bot_token')
-                    ->label('Bot token')
+                    ->label(__('Bot token'))
                     ->password()
                     ->required()
-                    ->hint(new HtmlString('<a href="https://t.me/botfather" target="_blank">Create a bot</a>'))
+                    ->hint(new HtmlString('<a href="https://t.me/botfather" target="_blank">'.e(__('Create a bot')).'</a>'))
                     ->hintIcon(Icons::Help->value, __('Create a bot with @BotFather and paste the token here. Each user then adds their own chat id in their profile.'))
                     ->suffixAction(
                         TestTelegramAction::make()
                             ->setSettings(fn () => data_get($this->form->getState(), 'notification_services.telegram', [])),
                     ),
             ],
-            __('Push notifications via a Telegram bot'),
-            flat: true
+            __('Push notifications via a Telegram bot.'),
         );
     }
 
-    protected function getDiscordSettings(): Group
+    protected function getDiscordSettings(): Section
     {
         return self::makeSettingsSection(
             'Discord',
@@ -424,7 +637,7 @@ class AppSettingsPage extends SettingsPage
             NotificationMethods::Discord->value,
             [
                 TextInput::make('webhook_url')
-                    ->label('Default webhook URL')
+                    ->label(__('Default webhook URL'))
                     ->url()
                     ->password()
                     ->revealable()
@@ -435,12 +648,11 @@ class AppSettingsPage extends SettingsPage
                             ->setSettings(fn () => data_get($this->form->getState(), 'notification_services.discord', [])),
                     ),
             ],
-            __('Push notifications to a Discord channel via webhooks'),
-            flat: true
+            __('Push notifications to a Discord channel via webhooks.'),
         );
     }
 
-    protected function getNtfySettings(): Group
+    protected function getNtfySettings(): Section
     {
         return self::makeSettingsSection(
             'ntfy',
@@ -448,24 +660,23 @@ class AppSettingsPage extends SettingsPage
             NotificationMethods::Ntfy->value,
             [
                 TextInput::make('server_url')
-                    ->label('Server URL')
+                    ->label(__('Server URL'))
                     ->url()
                     ->placeholder('https://ntfy.sh')
                     ->hintIcon(Icons::Help->value, __('Leave blank to use the public ntfy.sh server, or enter your self-hosted server URL.')),
                 TextInput::make('username')
-                    ->label('Username')
+                    ->label(__('Username'))
                     ->hintIcon(Icons::Help->value, __('Optional. Only needed for protected self-hosted servers.')),
                 TextInput::make('password')
-                    ->label('Password')
+                    ->label(__('Password'))
                     ->password()
                     ->hintIcon(Icons::Help->value, __('Optional. Only needed for protected self-hosted servers.')),
             ],
             __('Push notifications via ntfy. Each user subscribes to their own topic in their profile.'),
-            flat: true
         );
     }
 
-    protected function getSearXngSettings(): Group
+    protected function getSearXngSettings(): Section
     {
         return self::makeSettingsSection(
             'SearXng',
@@ -473,59 +684,60 @@ class AppSettingsPage extends SettingsPage
             IntegratedServices::SearXng->value,
             [
                 TextInput::make('url')
-                    ->label('SearXng url')
+                    ->label(__('SearXng url'))
                     ->placeholder('https://searxng.homelab.com/search')
                     ->hintIcon(Icons::Help->value, __('Url of your SearXng instance, including the search path'))
                     ->required(),
                 TextInput::make('search_prefix')
-                    ->label('Search prefix')
-                    ->placeholder('Buy')
+                    ->label(__('Search prefix'))
+                    ->placeholder(__('Buy'))
                     ->hintIcon(Icons::Help->value, __('Text to prepend to the product name when searching'))
                     ->nullable(),
                 TextInput::make('max_priced_results')
-                    ->label('Stop after this many priced results')
+                    ->label(__('Stop after this many priced results'))
                     ->hintIcon(Icons::Help->value, __('Search will stop once this many results with detected prices have been found'))
                     ->integer()
                     ->minValue(1)
                     ->required()
                     ->default(SearchService::DEFAULT_MAX_PRICED_RESULTS),
                 Select::make('prune_days')
-                    ->label('Cache duration')
+                    ->label(__('Cache duration'))
                     ->required()
                     ->hintIcon(Icons::Help->value, __('How long to keep the parsed search results in the cache'))
                     ->options([
-                        1 => '1 day',
-                        7 => '7 days',
-                        14 => '14 days',
-                        30 => '30 days',
-                        90 => '90 days',
-                        180 => '180 days',
-                        365 => '365 days',
+                        1 => trans_choice(':count day|:count days', 1),
+                        7 => trans_choice(':count day|:count days', 7),
+                        14 => trans_choice(':count day|:count days', 14),
+                        30 => trans_choice(':count day|:count days', 30),
+                        90 => trans_choice(':count day|:count days', 90),
+                        180 => trans_choice(':count day|:count days', 180),
+                        365 => trans_choice(':count day|:count days', 365),
                     ])
                     ->default(UrlResearch::DEFAULT_PRUNE_DAYS),
                 Select::make('max_pages')
-                    ->label('How many pages of results to fetch')
+                    ->label(__('How many pages of results to fetch'))
                     ->required()
                     ->hintIcon(Icons::Help->value, __('The more pages you fetch, the longer it will take to search'))
                     ->options(options: [
-                        1 => '1 page',
-                        2 => '2 pages',
-                        3 => '3 pages',
-                        4 => '4 pages',
-                        5 => '5 pages',
-                        10 => '10 pages',
-                        20 => '20 pages',
-                        50 => '50 pages',
-                        100 => '100 pages',
+                        1 => trans_choice(':count page|:count pages', 1),
+                        2 => trans_choice(':count page|:count pages', 2),
+                        3 => trans_choice(':count page|:count pages', 3),
+                        4 => trans_choice(':count page|:count pages', 4),
+                        5 => trans_choice(':count page|:count pages', 5),
+                        10 => trans_choice(':count page|:count pages', 10),
+                        20 => trans_choice(':count page|:count pages', 20),
+                        50 => trans_choice(':count page|:count pages', 50),
+                        100 => trans_choice(':count page|:count pages', 100),
                     ])
                     ->default(SearchService::DEFAULT_MAX_PAGES),
             ],
-            new HtmlString('Automatically search for additional products urls via <a href="https://searxng.org/" target="_blank">SearXng</a>'),
-            flat: true
+            new HtmlString(__('Search for more product URLs with :searxng.', [
+                'searxng' => '<a href="https://searxng.org/" target="_blank">SearXNG</a>',
+            ])),
         );
     }
 
-    protected function getAiSettings(): Group
+    protected function getAiSettings(): Section
     {
         return self::makeSettingsSection(
             'AI',
@@ -534,21 +746,21 @@ class AppSettingsPage extends SettingsPage
             [
                 ...self::aiFeatureProviderSelects(),
                 Select::make('default_provider_id')
-                    ->label('Default provider')
+                    ->label(__('Default provider'))
                     ->live()
                     ->options(fn (Get $get): array => collect($get('providers') ?? [])
                         ->filter(fn ($p): bool => filled($p['id'] ?? null))
-                        ->mapWithKeys(fn ($p): array => [$p['id'] => filled($p['name'] ?? null) ? $p['name'] : 'Provider'])
+                        ->mapWithKeys(fn ($p): array => [$p['id'] => filled($p['name'] ?? null) ? $p['name'] : __('Provider')])
                         ->all()),
                 Repeater::make('providers')
-                    ->label('Providers')
-                    ->addActionLabel('Add provider')
+                    ->label(__('Providers'))
+                    ->addActionLabel(__('Add provider'))
                     ->collapsible()
                     ->itemLabel(fn (array $state): string => $state['name'] ?? 'Provider')
                     ->extraItemActions([
                         Action::make('testProvider')
                             ->icon('heroicon-m-signal')
-                            ->tooltip('Test this provider (save first)')
+                            ->tooltip(__('Test this provider (save first)'))
                             ->action(function (array $arguments, Repeater $component, AppSettingsPage $livewire): void {
                                 $state = $component->getItemState($arguments['item']);
                                 $livewire->testProviderById($state['id'] ?? '');
@@ -558,30 +770,29 @@ class AppSettingsPage extends SettingsPage
                         Hidden::make('id')->default(fn (): string => (string) Str::ulid()),
                         TextInput::make('name')
                             ->required()
-                            ->placeholder('e.g. Local Ollama'),
+                            ->placeholder(__('e.g. Local Ollama')),
                         Select::make('type')
-                            ->options([
-                                AiProvider::OpenAI->value => 'OpenAI',
-                                AiProvider::Anthropic->value => 'Anthropic',
-                                AiProvider::Ollama->value => 'Ollama',
-                                AiProvider::Gemini->value => 'Gemini',
-                            ])
+                            ->options(collect(AiProvider::cases())
+                                ->mapWithKeys(fn (AiProvider $provider): array => [$provider->value => $provider->label()])
+                                ->all())
                             ->required()
                             ->live(),
                         TextInput::make('base_url')
-                            ->label('Base URL')
+                            ->label(__('Base URL'))
                             ->url()
                             ->live(onBlur: true)
-                            ->helperText(fn (Get $get): string => $get('type') === AiProvider::Ollama->value
-                                ? 'e.g. http://localhost:11434'
-                                : 'Leave empty to use default.')
-                            ->required(fn (Get $get): bool => $get('type') === AiProvider::Ollama->value),
+                            ->helperText(fn (Get $get): string => match ($get->enum('type', AiProvider::class, true)) {
+                                AiProvider::Ollama => __('e.g. :example', ['example' => 'http://localhost:11434']),
+                                AiProvider::OpenAICompatible => __('The address of the /v1 API, e.g. :example', ['example' => 'http://localhost:8080/v1']),
+                                default => __('Leave empty to use default.'),
+                            })
+                            ->required(fn (Get $get): bool => $get->enum('type', AiProvider::class, true)?->requiresBaseUrl() ?? false),
                         TextInput::make('api_key')
-                            ->label('API key')
+                            ->label(__('API key'))
                             ->password()
                             ->revealable()
-                            ->helperText('Leave blank to keep the current key.')
-                            ->visible(fn (Get $get): bool => $get('type') !== AiProvider::Ollama->value),
+                            ->helperText(__('Leave blank to keep the current key.'))
+                            ->visible(fn (Get $get): bool => $get->enum('type', AiProvider::class, true) !== AiProvider::Ollama),
                         // Two fields share the 'model' state key, disambiguated by ->key() and
                         // toggled by ->visible() on the provider type: a free-text input for cloud
                         // providers and a searchable dropdown (with refresh) for Ollama. Keep their
@@ -591,16 +802,18 @@ class AppSettingsPage extends SettingsPage
                         // every row's refresh action against the first row.
                         TextInput::make('model')
                             ->key(fn (TextInput $component): string => $component->getStatePath().'_text')
-                            ->label('Model')
+                            ->label(__('Model'))
                             ->placeholder('gpt-4.1-mini')
-                            ->visible(fn (Get $get): bool => $get('type') !== AiProvider::Ollama->value),
+                            // The OpenAI-compatible driver has no default model.
+                            ->required(fn (Get $get): bool => $get->enum('type', AiProvider::class, true) === AiProvider::OpenAICompatible)
+                            ->visible(fn (Get $get): bool => $get->enum('type', AiProvider::class, true) !== AiProvider::Ollama),
                         Select::make('model')
                             ->key(fn (Select $component): string => $component->getStatePath().'_select')
-                            ->label('Model')
+                            ->label(__('Model'))
                             ->native(false)
                             ->searchable()
-                            ->placeholder('Refresh to load models')
-                            ->visible(fn (Get $get): bool => $get('type') === AiProvider::Ollama->value)
+                            ->placeholder(__('Refresh to load models'))
+                            ->visible(fn (Get $get): bool => $get->enum('type', AiProvider::class, true) === AiProvider::Ollama)
                             ->options(function (AppSettingsPage $livewire, Get $get): array {
                                 $models = $livewire->ollamaModels[$get('id')] ?? [];
                                 $current = $get('model');
@@ -614,27 +827,26 @@ class AppSettingsPage extends SettingsPage
                             ->suffixAction(
                                 Action::make('refreshOllamaModels')
                                     ->icon('heroicon-m-arrow-path')
-                                    ->tooltip('Refresh models from Ollama')
+                                    ->tooltip(__('Refresh models from Ollama'))
                                     ->action(function (AppSettingsPage $livewire, Get $get): void {
                                         $livewire->refreshOllamaModelsFor($get('id'), $get('base_url'));
                                     }),
                             ),
                         TextInput::make('timeout_seconds')
-                            ->label('Timeout seconds')
-                            ->helperText('Local models can take ~1 minute to cold-load.')
+                            ->label(__('Timeout seconds'))
+                            ->helperText(__('Local models can take ~1 minute to cold-load.'))
                             ->numeric()->minValue(1)->default(60),
                         TextInput::make('max_tokens')
-                            ->label('Max tokens')
+                            ->label(__('Max tokens'))
                             ->numeric()->minValue(1)->default(2000),
                         TextInput::make('temperature')
-                            ->label('Temperature')
+                            ->label(__('Temperature'))
                             ->numeric()->minValue(0)->maxValue(2)->default(0.2),
                     ])
                     ->columns(2),
 
             ],
             __('Configure one or more AI providers and choose which is used by default.'),
-            flat: true,
             cols: 1,
         );
     }
@@ -649,12 +861,12 @@ class AppSettingsPage extends SettingsPage
     {
         return collect(AiFeature::cases())
             ->map(fn (AiFeature $feature): Select => Select::make('feature_providers.'.$feature->value)
-                ->label($feature->label().' provider')
-                ->helperText('Leave empty to use default model')
+                ->label(__(':feature provider', ['feature' => $feature->label()]))
+                ->helperText(__('Leave empty to use default model'))
                 ->options(fn (Get $get): array => collect($get('providers') ?? [])
                     ->filter(fn ($p): bool => filled($p['id'] ?? null))
                     ->mapWithKeys(fn ($p): array => [$p['id'] => filled($p['name'] ?? null) ? $p['name'] : 'Provider'])
-                    ->all() + [IntegrationHelper::FEATURE_DISABLED => 'Disable this feature']))
+                    ->all() + [IntegrationHelper::FEATURE_DISABLED => __('Disable this feature')]))
             ->all();
     }
 
@@ -662,17 +874,17 @@ class AppSettingsPage extends SettingsPage
     {
         return [
             Select::make($settingsKey.'.locale')
-                ->label('Locale')
+                ->label(__('Locale'))
                 ->searchable()
                 ->options(LocaleHelper::getAllLocalesAsOptions())
-                ->hintIcon(Icons::Help->value, 'Primarily used when extracting and displaying prices. Help translate this app on GitHub')
+                ->hintIcon(Icons::Help->value, __('Primarily used when extracting and displaying prices. Help translate this app on GitHub'))
                 ->required()
                 ->default(CurrencyHelper::getLocale()),
             Select::make($settingsKey.'.currency')
-                ->label('Currency')
+                ->label(__('Currency'))
                 ->searchable()
                 ->options(LocaleHelper::getAllCurrencyLocalesAsOptions())
-                ->hintIcon(Icons::Help->value, 'Default currency for extracting and displaying prices')
+                ->hintIcon(Icons::Help->value, __('Default currency for extracting and displaying prices'))
                 ->required()
                 ->default(CurrencyHelper::getCurrency()),
         ];

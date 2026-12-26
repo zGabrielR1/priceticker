@@ -4,7 +4,7 @@ namespace App\Filament\Actions\Notifications;
 
 use Closure;
 use Exception;
-use Filament\Forms\Components\Actions\Action;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
@@ -55,8 +55,8 @@ class TestTelegramAction extends Action
 
         if (empty($botToken)) {
             Notification::make()
-                ->title('Error')
-                ->body('Please save your Telegram bot token first')
+                ->title(__('Error'))
+                ->body(__('Please save your Telegram bot token first'))
                 ->danger()
                 ->send();
 
@@ -68,14 +68,14 @@ class TestTelegramAction extends Action
             $response->throw();
 
             if (! $response->json('ok')) {
-                throw new Exception($response->json('description', 'Invalid bot token'));
+                throw new Exception($response->json('description', __('Invalid bot token')));
             }
 
             $this->success();
         } catch (RequestException|Exception $e) {
             Notification::make()
-                ->title('Telegram bot token is invalid')
-                ->body('Error: '.$e->getMessage())
+                ->title(__('Telegram bot token is invalid'))
+                ->body(__('Error: :message', ['message' => $e->getMessage()]))
                 ->danger()
                 ->send();
         }

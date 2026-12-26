@@ -8,11 +8,13 @@ use App\Services\AiService;
 use App\Services\Helpers\SettingsHelper;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Once;
+use RuntimeException;
 use Tests\TestCase;
 
 class AiServiceTest extends TestCase
@@ -100,7 +102,7 @@ class AiServiceTest extends TestCase
         Log::spy();
 
         ConfiguredStructuredAgent::fake(function () {
-            throw new \RuntimeException('Unauthorized: Bearer test-key was rejected');
+            throw new RuntimeException('Unauthorized: Bearer test-key was rejected');
         });
 
         try {
@@ -159,7 +161,7 @@ class AiServiceTest extends TestCase
         $this->setActiveProvider();
 
         ConfiguredStructuredAgent::fake(function () {
-            throw new \RuntimeException('boom');
+            throw new RuntimeException('boom');
         });
 
         $result = AiService::new()->testConnection();
@@ -203,7 +205,7 @@ class AiServiceTest extends TestCase
         $this->setActiveProvider(['type' => 'ollama', 'api_key' => null,
             'base_url' => 'http://unreachable:11434', 'model' => 'gemma4:e4b']);
 
-        Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException('refused'));
+        Http::fake(fn () => throw new ConnectionException('refused'));
 
         $result = AiService::new()->testConnection();
 

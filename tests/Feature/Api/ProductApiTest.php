@@ -3,11 +3,14 @@
 namespace Tests\Feature\Api;
 
 use App\Enums\Statuses;
+use App\Filament\Resources\ProductResource\Api\Transformers\ProductTransformer;
 use App\Models\Product;
 use App\Models\Store;
 use App\Models\Tag;
+use App\Models\Url;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 use Tests\Traits\ScraperTrait;
 
@@ -140,6 +143,40 @@ class ProductApiTest extends TestCase
         ]);
     }
 
+    public function test_the_api_saves_the_range_when_it_creates_a_product(): void
+    {
+        $this->mockScrape('$60.00', 'Range Product', 'https://example.com/image.jpg');
+
+        $this->postJson('/api/products', [
+            'title' => 'Range Product',
+            'url' => 'https://example.com/range-product',
+            'ignore_price_below' => 5,
+            'ignore_price_above' => 100,
+        ])->assertCreated();
+
+        $product = Product::query()->where('title', 'Range Product')->firstOrFail();
+        $this->assertSame([5.0, 100.0], [$product->ignore_price_below, $product->ignore_price_above]);
+    }
+
+    /**
+     * The request only checks the range against limits in the same request, so it
+     * must not change the stored range of an existing product.
+     */
+    public function test_adding_a_url_to_a_product_does_not_change_its_range(): void
+    {
+        $this->mockScrape('$60.00', 'Range Product', 'https://example.com/image.jpg');
+        $product = Product::factory()->create(['user_id' => $this->user->id, 'ignore_price_below' => 50, 'ignore_price_above' => 100]);
+
+        $this->postJson('/api/products', [
+            'title' => 'Range Product',
+            'url' => 'https://example.com/another-listing',
+            'product_id' => $product->id,
+            'ignore_price_above' => 10,
+        ])->assertCreated();
+
+        $this->assertSame([50.0, 100.0], [$product->fresh()->ignore_price_below, $product->fresh()->ignore_price_above]);
+    }
+
     public function test_cannot_spoof_user_id_when_creating_product(): void
     {
         $this->mockScrape('$99.99', 'Test Product', 'https://example.com/image.jpg');
@@ -261,6 +298,61 @@ class ProductApiTest extends TestCase
             'title' => 'Updated Product Title',
             'notify_price' => 150.00,
         ]);
+    }
+
+    /**
+     * The API reads and writes product notes (issue #233).
+     */
+    public function test_can_update_and_read_product_notes(): void
+    {
+        $product = Product::factory()->create(['user_id' => $this->user->id]);
+
+        $this->putJson("/api/products/{$product->id}", [
+            'title' => $product->title,
+            'image' => $product->image,
+            'notes' => 'Only the black one fits.',
+        ])->assertSuccessful()
+            ->assertJsonPath('data.notes', 'Only the black one fits.');
+
+        $this->getJson("/api/products/{$product->id}")
+            ->assertOk()
+            ->assertJsonPath('data.notes', 'Only the black one fits.');
+    }
+
+    public function test_an_update_without_notes_keeps_the_notes(): void
+    {
+        $product = Product::factory()->create(['user_id' => $this->user->id, 'notes' => 'Keep me']);
+
+        $this->putJson("/api/products/{$product->id}", [
+            'title' => 'New title',
+            'image' => $product->image,
+        ])->assertSuccessful();
+
+        $this->assertSame('Keep me', $product->fresh()->notes);
+    }
+
+    public function test_notes_must_be_text(): void
+    {
+        $product = Product::factory()->create(['user_id' => $this->user->id]);
+
+        $this->putJson("/api/products/{$product->id}", [
+            'title' => $product->title,
+            'image' => $product->image,
+            'notes' => ['not', 'text'],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('notes');
+    }
+
+    public function test_the_api_saves_notes_when_it_creates_a_product(): void
+    {
+        $this->mockScrape('$60.00', 'Noted Product', 'https://example.com/image.jpg');
+
+        $this->postJson('/api/products', [
+            'title' => 'Noted Product',
+            'url' => 'https://example.com/noted-product',
+            'notes' => 'Bundle with the case.',
+        ])->assertCreated()
+            ->assertJsonPath('data.notes', 'Bundle with the case.');
     }
 
     public function test_cannot_update_other_users_product(): void
@@ -496,6 +588,19 @@ class ProductApiTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $product->id, 'notify_in_stock' => true]);
     }
 
+    public function test_can_toggle_notify_on_change_via_api(): void
+    {
+        $product = Product::factory()->create(['user_id' => $this->user->id, 'notify_on_change' => false]);
+
+        $this->putJson("/api/products/{$product->id}", [
+            'title' => $product->title,
+            'image' => $product->image,
+            'notify_on_change' => true,
+        ])->assertSuccessful()->assertJsonPath('data.notify_on_change', true);
+
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'notify_on_change' => true]);
+    }
+
     private function productWithInsights(): Product
     {
         return Product::factory()
@@ -515,6 +620,21 @@ class ProductApiTest extends TestCase
                 'stats' => ['lowest', 'highest'],
                 'dailyBest',
             ]]]);
+    }
+
+    /**
+     * The stats leave out the days outside the price range. The daily series keeps them.
+     */
+    public function test_detail_insights_stats_use_the_price_range(): void
+    {
+        $product = $this->productWithInsights();
+        $product->update(['ignore_price_below' => 100, 'ignore_price_above' => 115]);
+
+        $this->getJson("/api/products/{$product->id}?include=insights")
+            ->assertOk()
+            ->assertJsonPath('data.insights.stats.lowest', 100)
+            ->assertJsonPath('data.insights.stats.highest', 110)
+            ->assertJsonCount(4, 'data.insights.dailyBest');
     }
 
     public function test_detail_excludes_insights_by_default(): void
@@ -548,7 +668,7 @@ class ProductApiTest extends TestCase
     public function test_can_filter_products_by_url(): void
     {
         $product = Product::factory()->create(['user_id' => $this->user->id]);
-        \App\Models\Url::factory()->create([
+        Url::factory()->create([
             'product_id' => $product->id,
             'url' => 'https://www.target.com.au/p/xbox-controller/',
         ]);
@@ -577,6 +697,31 @@ class ProductApiTest extends TestCase
             ->sort()
             ->values()
             ->all();
+    }
+
+    /**
+     * The segment filter returns the products of one tab of the products list.
+     */
+    public function test_segment_filter_returns_the_products_of_one_tab(): void
+    {
+        $paused = Product::factory()->create(['user_id' => $this->user->id, 'paused' => true]);
+        Product::factory()->create(['user_id' => $this->user->id, 'paused' => false]);
+        Product::factory()->create(['paused' => true]); // Another user's product.
+
+        $this->getJson('/api/products?filter[segment]=paused')
+            ->assertSuccessful()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $paused->id);
+
+        $this->getJson('/api/products?filter[segment]=all')
+            ->assertSuccessful()
+            ->assertJsonCount(2, 'data');
+
+        $this->getJson('/api/products?filter[segment]=unknown')
+            ->assertJsonValidationErrors(['filter.segment']);
+        $this->getJson('/api/products?filter[segment]=')
+            ->assertJsonValidationErrors(['filter.segment']);
+
     }
 
     public function test_search_filter_matches_all_terms_in_any_order(): void
@@ -666,8 +811,8 @@ class ProductApiTest extends TestCase
     {
         $red = Product::factory()->create(['user_id' => $this->user->id]);
         $blue = Product::factory()->create(['user_id' => $this->user->id]);
-        \App\Models\Url::factory()->create(['product_id' => $red->id, 'url' => 'https://shop.com/p/tee?variant=red']);
-        \App\Models\Url::factory()->create(['product_id' => $blue->id, 'url' => 'https://shop.com/p/tee?variant=blue']);
+        Url::factory()->create(['product_id' => $red->id, 'url' => 'https://shop.com/p/tee?variant=red']);
+        Url::factory()->create(['product_id' => $blue->id, 'url' => 'https://shop.com/p/tee?variant=blue']);
 
         $response = $this->getJson('/api/products?filter[url]='.urlencode('https://shop.com/p/tee?variant=blue&utm_source=x'));
 
@@ -697,7 +842,7 @@ class ProductApiTest extends TestCase
     {
         $other = User::factory()->create();
         $theirs = Product::factory()->create(['user_id' => $other->id]);
-        \App\Models\Url::factory()->create(['product_id' => $theirs->id, 'url' => 'https://shop.com/p/shared']);
+        Url::factory()->create(['product_id' => $theirs->id, 'url' => 'https://shop.com/p/shared']);
 
         $this->getJson('/api/products?filter[url]='.urlencode('https://shop.com/p/shared'))
             ->assertSuccessful()
@@ -708,8 +853,8 @@ class ProductApiTest extends TestCase
     {
         $first = Product::factory()->create(['user_id' => $this->user->id]);
         $second = Product::factory()->create(['user_id' => $this->user->id]);
-        \App\Models\Url::factory()->create(['product_id' => $first->id, 'url' => 'https://shop.com/p/dupe']);
-        \App\Models\Url::factory()->create(['product_id' => $second->id, 'url' => 'https://www.shop.com/p/dupe/']);
+        Url::factory()->create(['product_id' => $first->id, 'url' => 'https://shop.com/p/dupe']);
+        Url::factory()->create(['product_id' => $second->id, 'url' => 'https://www.shop.com/p/dupe/']);
 
         $this->getJson('/api/products?filter[url]='.urlencode('https://shop.com/p/dupe'))
             ->assertSuccessful()
@@ -719,8 +864,8 @@ class ProductApiTest extends TestCase
     public function test_url_filter_does_not_duplicate_a_product_with_two_matching_urls(): void
     {
         $product = Product::factory()->create(['user_id' => $this->user->id]);
-        \App\Models\Url::factory()->create(['product_id' => $product->id, 'url' => 'https://shop.com/p/x']);
-        \App\Models\Url::factory()->create(['product_id' => $product->id, 'url' => 'https://www.shop.com/p/x/?utm_source=a']);
+        Url::factory()->create(['product_id' => $product->id, 'url' => 'https://shop.com/p/x']);
+        Url::factory()->create(['product_id' => $product->id, 'url' => 'https://www.shop.com/p/x/?utm_source=a']);
 
         $this->getJson('/api/products?filter[url]='.urlencode('https://shop.com/p/x'))
             ->assertSuccessful()
@@ -732,7 +877,7 @@ class ProductApiTest extends TestCase
         config()->set('affiliates.enabled', true);
 
         $product = Product::factory()->create(['user_id' => $this->user->id]);
-        $url = \App\Models\Url::factory()->create([
+        $url = Url::factory()->create([
             'product_id' => $product->id,
             'url' => 'https://www.ebay.com.au/itm/123456',
         ]);
@@ -750,12 +895,12 @@ class ProductApiTest extends TestCase
     /**
      * Build a product with one URL and a materialised price cache.
      *
-     * @return array{0: Product, 1: \App\Models\Url}
+     * @return array{0: Product, 1: Url}
      */
     private function productWithTrackedUrl(string $url, ?User $owner = null): array
     {
         $product = Product::factory()->create(['user_id' => ($owner ?? $this->user)->id]);
-        $urlModel = \App\Models\Url::factory()->withPrices([10.00])->create([
+        $urlModel = Url::factory()->withPrices([10.00])->create([
             'product_id' => $product->id,
             'url' => $url,
         ]);
@@ -812,7 +957,7 @@ class ProductApiTest extends TestCase
         // null-vs-empty-string distinction), so exercise it directly.
         [$product] = $this->productWithTrackedUrl('https://shop.com/p/x');
 
-        $data = (new \App\Filament\Resources\ProductResource\Api\Transformers\ProductTransformer($product))
+        $data = (new ProductTransformer($product))
             ->withCurrentUrl('')
             ->toArray(request());
 
@@ -823,8 +968,8 @@ class ProductApiTest extends TestCase
     public function test_current_url_flags_every_matching_entry(): void
     {
         $product = Product::factory()->create(['user_id' => $this->user->id]);
-        \App\Models\Url::factory()->withPrices([10.00])->create(['product_id' => $product->id, 'url' => 'https://shop.com/p/x']);
-        \App\Models\Url::factory()->withPrices([12.00])->create(['product_id' => $product->id, 'url' => 'https://www.shop.com/p/x/?ref=a']);
+        Url::factory()->withPrices([10.00])->create(['product_id' => $product->id, 'url' => 'https://shop.com/p/x']);
+        Url::factory()->withPrices([12.00])->create(['product_id' => $product->id, 'url' => 'https://www.shop.com/p/x/?ref=a']);
 
         $response = $this->getJson("/api/products/{$product->id}?current_url=".urlencode('https://shop.com/p/x'));
 
@@ -840,7 +985,7 @@ class ProductApiTest extends TestCase
         // Exercise the transformer directly so this test actually fails if
         // decoratePriceCache() ever writes back into $this->resource->price_cache,
         // rather than only reconfirming that the HTTP path never calls save().
-        $data = (new \App\Filament\Resources\ProductResource\Api\Transformers\ProductTransformer($product))
+        $data = (new ProductTransformer($product))
             ->withCurrentUrl('https://shop.com/p/x')
             ->toArray(request());
 
@@ -852,7 +997,7 @@ class ProductApiTest extends TestCase
         $this->getJson("/api/products/{$product->id}?current_url=".urlencode('https://shop.com/p/x'))
             ->assertSuccessful();
 
-        $stored = \Illuminate\Support\Facades\DB::table('products')->where('id', $product->id)->value('price_cache');
+        $stored = DB::table('products')->where('id', $product->id)->value('price_cache');
         $this->assertStringNotContainsString('is_current', (string) $stored);
     }
 
@@ -922,12 +1067,12 @@ class ProductApiTest extends TestCase
             $this->productWithTrackedUrl("https://shop.com/p/{$i}");
         }
 
-        \Illuminate\Support\Facades\DB::enableQueryLog();
+        DB::enableQueryLog();
         $this->getJson('/api/products?current_url='.urlencode('https://shop.com/p/3'))->assertSuccessful();
-        $lookups = collect(\Illuminate\Support\Facades\DB::getQueryLog())
+        $lookups = collect(DB::getQueryLog())
             ->filter(fn (array $q): bool => str_contains($q['query'], 'url_normalized'))
             ->count();
-        \Illuminate\Support\Facades\DB::disableQueryLog();
+        DB::disableQueryLog();
 
         $this->assertSame(1, $lookups, 'current_url must resolve in one query for the whole page, not per product.');
     }
@@ -936,7 +1081,7 @@ class ProductApiTest extends TestCase
     {
         $product = Product::factory()->create(['user_id' => $this->user->id]);
         $url = 'https://shop.com/p/x?size=s,m';
-        \App\Models\Url::factory()->create(['product_id' => $product->id, 'url' => $url]);
+        Url::factory()->create(['product_id' => $product->id, 'url' => $url]);
 
         $response = $this->getJson('/api/products?filter[url]='.urlencode($url));
 
@@ -948,7 +1093,7 @@ class ProductApiTest extends TestCase
     {
         $product = Product::factory()->create(['user_id' => $this->user->id]);
         $url = 'https://shop.com/p/x?size=s,m';
-        \App\Models\Url::factory()->create(['product_id' => $product->id, 'url' => $url]);
+        Url::factory()->create(['product_id' => $product->id, 'url' => $url]);
 
         // filter[url][]= produces a NESTED array once Spatie splits each element on
         // the comma, which used to reach implode() and raise "Array to string
@@ -962,7 +1107,7 @@ class ProductApiTest extends TestCase
     public function test_url_filter_returns_empty_for_multiple_bracket_array_values(): void
     {
         $product = Product::factory()->create(['user_id' => $this->user->id]);
-        \App\Models\Url::factory()->create(['product_id' => $product->id, 'url' => 'https://shop.com/p/x']);
+        Url::factory()->create(['product_id' => $product->id, 'url' => 'https://shop.com/p/x']);
 
         // Two distinct URLs is not a supported query; it must return no rows rather
         // than error or silently match on just one of them.
@@ -977,7 +1122,7 @@ class ProductApiTest extends TestCase
         // location.href arrives with real commas here — the extension decodes
         // sprefix=tv%2Caps%2C300 before Spatie ever sees the query string.
         $url = 'https://www.amazon.com.au/dp/B0EXAMPLE?sprefix=tv,aps,300';
-        \App\Models\Url::factory()->create(['product_id' => $product->id, 'url' => $url]);
+        Url::factory()->create(['product_id' => $product->id, 'url' => $url]);
 
         $response = $this->getJson('/api/products?filter[url]='.urlencode($url));
 
@@ -1007,7 +1152,7 @@ class ProductApiTest extends TestCase
     public function test_sparse_fieldsets_do_not_break_the_urls_eager_load(): void
     {
         $product = Product::factory()->create(['user_id' => $this->user->id]);
-        \App\Models\Url::factory()->create([
+        Url::factory()->create([
             'product_id' => $product->id,
             'url' => 'https://shop.com/p/x',
         ]);

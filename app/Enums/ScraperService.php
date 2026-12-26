@@ -29,18 +29,18 @@ enum ScraperService: string implements HasColor, HasDescription, HasLabel
     public function getLabel(): string
     {
         return match ($this) {
-            self::Http => 'Curl based HTTP request',
-            self::Api => 'Browser based request',
+            self::Http => __('Curl based HTTP request'),
+            self::Api => __('Browser based request'),
         };
     }
 
     public function getDescription(): string
     {
         return match ($this) {
-            self::Http => 'Faster and and less resource intensive',
+            self::Http => __('Faster and and less resource intensive'),
             self::Api => config('price_buddy.browser_scraper_enabled', true)
-                ? 'Slower but good for scraping JavaScript rendered pages'
-                : 'Browser rendering is unavailable on this host. A direct HTTP request will be used.',
+                ? __('Slower but good for scraping JavaScript rendered pages')
+                : __('Browser rendering is unavailable on this host. A direct HTTP request will be used.'),
         };
     }
 

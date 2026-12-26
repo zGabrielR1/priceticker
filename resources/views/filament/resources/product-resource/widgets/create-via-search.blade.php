@@ -6,17 +6,17 @@
 
     @if (! $product)
         <h3 class="fi-header-heading my-6 text-2xl font-bold tracking-tight text-gray-950 dark:text-white" id="searchHeading">
-            Or search for a product
+            {{ __('Or search for a product') }}
         </h3>
     @endif
 
-    <x-filament-panels::form
+    <form
         id="form"
-        :wire:key="$this->getId() . '.forms.' . $this->getFormStatePath()"
+        wire:key="{{ $this->getId() . '.forms.' . $this->getFormStatePath() }}"
         wire:submit="save"
     >
         {{ $this->form }}
-    </x-filament-panels::form>
+    </form>
 
     <div class="min-h-96">
 

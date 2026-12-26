@@ -2,7 +2,11 @@
 
 namespace Tests\Feature\Filament;
 
+use App\Filament\Resources\ProductResource\Pages\ListProducts;
 use App\Filament\Resources\TagResource;
+use App\Filament\Resources\TagResource\Pages\CreateTag;
+use App\Filament\Resources\TagResource\Pages\EditTag;
+use App\Filament\Resources\TagResource\Pages\ListTags;
 use App\Models\Product;
 use App\Models\Tag;
 use App\Models\User;
@@ -43,7 +47,7 @@ class TagResourceTest extends TestCase
             'weight' => 10,
         ];
 
-        Livewire::test(TagResource\Pages\CreateTag::class)
+        Livewire::test(CreateTag::class)
             ->fillForm($newData)
             ->call('create')
             ->assertHasNoFormErrors();
@@ -63,7 +67,7 @@ class TagResourceTest extends TestCase
             'name' => 'Books',
         ];
 
-        Livewire::test(TagResource\Pages\CreateTag::class)
+        Livewire::test(CreateTag::class)
             ->fillForm($newData)
             ->call('create')
             ->assertHasNoFormErrors();
@@ -79,7 +83,7 @@ class TagResourceTest extends TestCase
     {
         $this->actingAs($this->user);
 
-        Livewire::test(TagResource\Pages\CreateTag::class)
+        Livewire::test(CreateTag::class)
             ->fillForm([
                 'name' => '',
             ])
@@ -94,7 +98,7 @@ class TagResourceTest extends TestCase
 
         $params = ['record' => $tag->getRouteKey()];
 
-        Livewire::test(TagResource\Pages\EditTag::class, $params)
+        Livewire::test(EditTag::class, $params)
             ->fillForm([
                 'name' => 'Updated Name',
                 'weight' => 20,
@@ -113,7 +117,7 @@ class TagResourceTest extends TestCase
 
         $params = ['record' => $tag->getRouteKey()];
 
-        Livewire::test(TagResource\Pages\EditTag::class, $params)
+        Livewire::test(EditTag::class, $params)
             ->callAction('delete');
 
         $this->assertDatabaseMissing('tags', ['id' => $tag->id]);
@@ -131,7 +135,7 @@ class TagResourceTest extends TestCase
             'user_id' => $this->user->id,
         ]);
 
-        Livewire::test(TagResource\Pages\ListTags::class)
+        Livewire::test(ListTags::class)
             ->searchTable('Electronics')
             ->assertCanSeeTableRecords([$tag1])
             ->assertCanNotSeeTableRecords([$tag2]);
@@ -149,7 +153,7 @@ class TagResourceTest extends TestCase
             'user_id' => $this->user->id,
         ]);
 
-        Livewire::test(TagResource\Pages\ListTags::class)
+        Livewire::test(ListTags::class)
             ->sortTable('name')
             ->assertCanSeeTableRecords([$tagA, $tagZ], inOrder: true)
             ->sortTable('name', 'desc')
@@ -170,7 +174,7 @@ class TagResourceTest extends TestCase
             'user_id' => $this->user->id,
         ]);
 
-        Livewire::test(TagResource\Pages\ListTags::class)
+        Livewire::test(ListTags::class)
             ->sortTable('weight')
             ->assertCanSeeTableRecords([$tag2, $tag1], inOrder: true);
     }
@@ -180,7 +184,7 @@ class TagResourceTest extends TestCase
         $this->actingAs($this->user);
         $tags = Tag::factory()->count(3)->create(['user_id' => $this->user->id]);
 
-        Livewire::test(TagResource\Pages\ListTags::class)
+        Livewire::test(ListTags::class)
             ->callTableBulkAction('delete', $tags);
 
         foreach ($tags as $tag) {
@@ -203,7 +207,7 @@ class TagResourceTest extends TestCase
         ]);
         $product->tags()->attach($tag);
 
-        Livewire::test(TagResource\Pages\ListTags::class)
+        Livewire::test(ListTags::class)
             ->assertCanSeeTableRecords([$tag])
             ->assertTableColumnExists('name')
             ->assertTableColumnExists('products_count')
@@ -224,7 +228,7 @@ class TagResourceTest extends TestCase
             'user_id' => $this->user->id,
         ]);
 
-        Livewire::test(TagResource\Pages\ListTags::class)
+        Livewire::test(ListTags::class)
             ->assertCanSeeTableRecords([$tag1, $tag2], inOrder: true);
     }
 
@@ -234,8 +238,51 @@ class TagResourceTest extends TestCase
         $userTag = Tag::factory()->create(['user_id' => $this->user->id]);
         $otherUserTag = Tag::factory()->create(['user_id' => User::factory()->create()->id]);
 
-        Livewire::test(TagResource\Pages\ListTags::class)
+        Livewire::test(ListTags::class)
             ->assertCanSeeTableRecords([$userTag])
             ->assertCanNotSeeTableRecords([$otherUserTag]);
+    }
+
+    /**
+     * A user cannot open, change or delete another user's tag (GHSA-qh87-6x7h-85g9).
+     */
+    public function test_a_user_cannot_edit_or_delete_another_users_tag(): void
+    {
+        $owner = User::factory()->create();
+        $tag = Tag::factory()->create(['user_id' => $owner->id, 'name' => 'Owner tag', 'weight' => 3]);
+        $product = Product::factory()->create(['user_id' => $owner->id]);
+        $product->tags()->attach($tag);
+
+        $this->actingAs($this->user);
+
+        $this->get(TagResource::getUrl('edit', ['record' => $tag]))->assertNotFound();
+
+        $this->assertFalse($this->user->can('view', $tag));
+        $this->assertFalse($this->user->can('update', $tag));
+        $this->assertFalse($this->user->can('delete', $tag));
+        $this->assertTrue($owner->can('update', $tag));
+
+        $this->assertDatabaseHas('tags', ['id' => $tag->id, 'name' => 'Owner tag', 'weight' => 3]);
+        $this->assertSame(1, $product->tags()->count());
+    }
+
+    public function test_the_product_tag_filter_lists_only_the_users_own_tags(): void
+    {
+        $other = User::factory()->create();
+        Tag::factory()->create(['user_id' => $other->id, 'name' => 'Someone else']);
+        Tag::factory()->create(['user_id' => $this->user->id, 'name' => 'Mine']);
+
+        $this->actingAs($this->user);
+
+        $options = Livewire::test(ListProducts::class)
+            ->instance()
+            ->getTable()
+            ->getFilter('tags')
+            ->getRelationshipQuery()
+            ->pluck('name')
+            ->all();
+
+        $this->assertContains('Mine', $options);
+        $this->assertNotContains('Someone else', $options);
     }
 }

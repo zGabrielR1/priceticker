@@ -1,12 +1,22 @@
 @php
-$export = json_encode(collect($record->toArray())
+$export = collect($record->toArray())
     ->only([
         'name',
         'slug',
         'domains',
         'scrape_strategy',
         'settings',
-    ])->toArray(), JSON_PRETTY_PRINT) ;
+    ])->toArray();
+// Price adjustments are the tax and shipping of whoever buys, not part of the store.
+\Illuminate\Support\Arr::forget($export, 'settings.price_adjustments');
+// Name the provider type, so an import can check that its key is the same provider. Never an instance setting.
+$providerType = is_string($record->scraper_service)
+    ? resolve(\App\Services\Scrapers\Providers\ScraperProviderRegistry::class)->get($record->scraper_service)?->typeKey()
+    : null;
+if ($providerType !== null) {
+    $export['scraper_service_type'] = $providerType;
+}
+$export = json_encode($export, JSON_PRETTY_PRINT);
 @endphp
 <div>
     <div x-data="{ tab: 'export' }">
@@ -23,7 +33,7 @@ $export = json_encode(collect($record->toArray())
 
         <div class="share-content">
             <div x-show="tab === 'export'" x-data="{'copied': false}">
-                <pre id="export-content" class="text-xs p-4 rounded bg-gray-100 dark:bg-gray-800/30 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10"><code>{{ $export }}</code></pre>
+                <pre id="export-content" class="text-xs p-4 rounded-sm bg-gray-100 dark:bg-gray-800/30 shadow-xs ring-1 ring-gray-950/5 dark:ring-white/10"><code>{{ $export }}</code></pre>
                 <x-filament::button class="copy-to-clipboard mt-6" data-clipboard-target="#export-content" @click="copied = true; setTimeout(() => copied = false, 2000)">
                     <span x-show="! copied">{{ __('Copy to clipboard') }}</span>
                     <span x-show="copied">{{ __('Copied!') }}</span>

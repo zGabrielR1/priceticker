@@ -8,10 +8,16 @@ use Exception;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class InitDatabase extends Command
 {
     const COMMAND = 'buddy:init-db';
+
+    /**
+     * The admin password that older docker-compose.yml files set.
+     */
+    protected const string PUBLISHED_DEFAULT_PASSWORD = 'admin';
 
     /**
      * The name and signature of the console command.
@@ -54,21 +60,25 @@ class InitDatabase extends Command
                 ->callSilent('migrate:fresh', ['--force' => true])
             );
 
-            // @phpstan-ignore-next-line
+            // @pun-ignore-next-line analyse/laravel/no-env-outside-config
             $storeCountry = env('DEFAULT_STORES_COUNTRY', 'all');
             $this->components->task('Creating stores for country: '.$storeCountry, fn () => $this
                 ->callSilent(CreateStores::COMMAND, ['country' => $storeCountry])
             );
 
-            // @phpstan-ignore-next-line
+            // @pun-ignore-next-line analyse/laravel/no-env-outside-config
             $email = env('APP_USER_EMAIL');
-            // @phpstan-ignore-next-line
-            $pass = env('APP_USER_PASSWORD');
-            if ($email && $pass) {
-                // Never print the password: first-boot logs are often kept
-                // longer and read by more people than the secret store.
+            if ($email) {
+                // @pun-ignore-next-line analyse/laravel/no-env-outside-config
+                $configured = env('APP_USER_PASSWORD');
+                $pass = self::initialPassword($configured);
                 $this->line('Creating the initial admin user: '.$email);
-                // @phpstan-ignore-next-line
+                // Print a generated password once, because nobody knows it yet. Never
+                // print a chosen one: hosted logs outlive the first boot.
+                if ($pass !== (string) $configured) {
+                    $this->line('Generated password: '.$pass);
+                }
+                // @pun-ignore-next-line analyse/laravel/no-env-outside-config
                 $name = env('APP_USER_NAME', 'Admin');
                 $this->components->task('Creating the default user', fn () => $this
                     ->createDefaultUser($name, $email, $pass)->exists
@@ -109,6 +119,24 @@ class InitDatabase extends Command
 
         $quoted = '"'.str_replace('"', '""', $schema).'"';
         $connection->statement("CREATE SCHEMA IF NOT EXISTS {$quoted}");
+    }
+
+    /**
+     * The password for the first user. A missing password, or the default that older
+     * docker-compose.yml files published (`admin`), is replaced with a random one.
+     * The command prints it once, in the container log.
+     */
+    public static function initialPassword(mixed $configured): string
+    {
+        $configured = (string) $configured;
+        // Trim only to compare. A chosen password is used exactly as set.
+        $trimmed = trim($configured);
+
+        if ($trimmed === '' || strtolower($trimmed) === self::PUBLISHED_DEFAULT_PASSWORD) {
+            return Str::password(24, symbols: false);
+        }
+
+        return $configured;
     }
 
     /**

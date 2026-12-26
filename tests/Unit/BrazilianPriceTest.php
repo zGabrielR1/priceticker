@@ -3,11 +3,12 @@
 namespace Tests\Unit;
 
 use App\Services\Helpers\BrazilianPrice;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class BrazilianPriceTest extends TestCase
 {
-    /** @dataProvider cases */
+    #[DataProvider('cases')]
     public function test_parse(?string $input, ?float $expected): void
     {
         $this->assertSame($expected, BrazilianPrice::parse($input));

@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Services\Helpers\SettingsHelper;
+use App\Services\Scrapers\HostResolver;
 use App\Settings\AppSettings;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Artisan;
@@ -29,19 +30,32 @@ abstract class TestCase extends BaseTestCase
         // between tests in the same process. Clear it so one test's settings
         // (for example an AI provider) do not leak into the next test.
         SettingsHelper::$settings = null;
+
+        // No test does a real DNS lookup. Every hostname resolves to a public
+        // address unless the test calls fakeHostResolution() with other answers.
+        $this->fakeHostResolution();
     }
 
     /**
-     * Define the migrations to run before regular migrations.
-     * Settings migrations must run first because some regular migrations depend on them.
+     * Make the scrapers' URL guard resolve hostnames from a fixed map.
+     *
+     * @param  array<string, array<int, string>>  $answers  Hostname to IP addresses.
+     * @param  array<int, string>  $default  Addresses for a hostname not in $answers.
      */
-    protected function defineDatabaseMigrations(): void
+    protected function fakeHostResolution(array $answers = [], array $default = ['93.184.216.34']): void
     {
-        // Settings migrations must run first because some regular migrations depend on them.
-        // We need to run the core settings table migration first.
-        $this->artisan('migrate', ['--path' => 'database/migrations/2025_01_17_000000_create_settings_table.php', '--force' => true]);
+        $this->app->instance(HostResolver::class, new class($answers, $default) extends HostResolver
+        {
+            /**
+             * @param  array<string, array<int, string>>  $answers
+             * @param  array<int, string>  $default
+             */
+            public function __construct(protected array $answers, protected array $default) {}
 
-        // Run settings migrations
-        $this->artisan('migrate', ['--path' => 'database/settings', '--force' => true]);
+            public function resolve(string $host): array
+            {
+                return $this->answers[$host] ?? $this->default;
+            }
+        });
     }
 }

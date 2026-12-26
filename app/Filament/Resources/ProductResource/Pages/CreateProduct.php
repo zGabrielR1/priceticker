@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\ProductResource\Pages;
 
 use App\Filament\Resources\ProductResource;
+use App\Filament\Resources\ProductResource\Widgets\CreateViaSearchForm;
+use App\Filament\Traits\HasPhoneFormBar;
 use App\Models\Tag;
 use App\Models\Url;
 use Filament\Resources\Pages\CreateRecord;
@@ -11,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class CreateProduct extends CreateRecord
 {
+    use HasPhoneFormBar;
+
     protected static string $resource = ProductResource::class;
 
     /**
@@ -27,6 +31,7 @@ class CreateProduct extends CreateRecord
             userId: auth()->id(),
             createStore: data_get($data, 'create_store', false),
             priceFactor: (float) data_get($data, 'price_factor', 1),
+            variant: data_get($data, 'variant'),
         );
 
         if ($urlModel === false) {
@@ -60,7 +65,7 @@ class CreateProduct extends CreateRecord
     protected function getFooterWidgets(): array
     {
         return [
-            ProductResource\Widgets\CreateViaSearchForm::class,
+            CreateViaSearchForm::class,
         ];
     }
 }

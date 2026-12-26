@@ -41,7 +41,9 @@ try {
         max(1, (int) ceil((int) ($_GET['timeout'] ?? 30000) / 1000)),
         (int) ($_GET['sleep'] ?? 2000),
     );
-    echo json_encode(['fullContent' => $html], JSON_INVALID_UTF8_SUBSTITUTE);
+    // The renderer refuses a page that opened any internal address, so the scraper's
+    // final-page check can rely on the requested URL.
+    echo json_encode(['fullContent' => $html, 'url' => $url], JSON_INVALID_UTF8_SUBSTITUTE);
 } catch (Throwable $exception) {
     http_response_code(502);
     error_log('Browser render failed: '.$exception->getMessage());

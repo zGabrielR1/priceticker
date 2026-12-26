@@ -1,91 +1,124 @@
 
-.fi-wi-stats-overview-stat-description-icon,
-.fi-wi-stats-overview-stat-description {
-    margin-bottom: .5rem;
+// In light mode, teal-600 text on white is 3.7:1. Filament draws primary links and
+// primary text with --primary-600, so light mode points it at teal-700 (5.5:1).
+// Filled buttons get their shades from App\Filament\Support\BrandButtonComponent.
+html:not(.dark) {
+    --primary-600: var(--primary-700);
 }
 
-.dark .fi-btn-color-primary .fi-btn-icon,
-.dark .fi-btn-color-primary {
-    color: rgba(var(--gray-950), var(--tw-bg-opacity, 1)) !important;
-}
+// The phone layout puts the page header closer to the top bar.
+@media screen and (max-width: 600px) {
+    .fi-page-header-main-ctn {
+        padding-top: 1rem;
+    }
 
-.product-view-image .fi-section-content {
-    padding: 0;
-}
-
-.fi-page {
-    > section:first-child {
-        @media screen and (max-width: 600px) {
-            padding-top: 1rem;
-        }
-
-        .fi-header-heading {
-            @media screen and (max-width: 600px) {
-                padding-bottom: .5rem;
-            }
-        }
+    .fi-header-heading {
+        padding-bottom: .5rem;
     }
 }
 
-.fi-section-header-heading {
-    font-weight: 700 !important;
+// Headings use Inter at weight 800. The panel loads that weight.
+.fi-header-heading,
+.fi-section-header-heading,
+.fi-modal-heading {
+    font-weight: 800 !important;
 }
 
-@media screen and (max-width: 640px) {
+// Modal titles at 1.5em, about 24px.
+.fi-modal-heading {
+    font-size: 1.5em !important;
+    line-height: 1.25 !important;
+}
+
+@media screen and (max-width: 639.98px) {
     .fi-header {
         gap: 0 !important;
         margin-bottom: -1rem;
         padding-top: .5rem;
 
+        // The phone action bar: equal columns in the thumb zone, clear of
+        // the home indicator.
         .fi-ac {
             position: fixed;
             z-index: 25;
             inset: 0;
             top: auto;
-            background: white;
             display: flex;
-            justify-items: stretch;
-            overflow-x: auto;
-            gap: 0;
-            box-shadow: -10px 0 5px 0 rgba(black, .15);
-
-            .dark & {
-                background-color: rgba(var(--gray-900), var(--tw-bg-opacity, 1));
-            }
+            align-items: stretch;
+            gap: .5rem;
+            padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom));
+            background: var(--pb-surface);
+            border-top: 1px solid var(--pb-border);
+            box-shadow: 0 -4px 12px rgba(black, .06);
 
             > * {
-                flex: 1;
-                box-shadow: none;
-                border-radius: 0;
+                flex: 1 1 0;
+                min-width: 0;
             }
 
-            .fi-btn {
-                padding: .75rem .5rem;
+            // Filament 5 puts each button straight in .fi-ac. A dropdown sits in a .fi-dropdown wrapper.
+            > * > .fi-dropdown-trigger,
+            > * > .fi-dropdown-trigger > .fi-btn,
+            > .fi-btn {
+                width: 100%;
+                height: 100%;
+            }
 
-                svg,
-                .fi-btn-label {
-                    opacity: .7;
-                }
+            > .pb-desktop-only {
+                display: none;
+            }
+
+            // Full-strength labels: at 70% opacity they fall below 4.5:1.
+            .fi-btn {
+                min-height: 44px;
+                padding: .625rem .75rem;
+            }
+
+            // A gray action uses the body ink, so it does not look disabled.
+            // Filament 5 gives gray buttons no colour class.
+            .fi-btn:not(.fi-color) {
+                color: var(--pb-text);
             }
         }
     }
 }
 
 @media screen and (min-width: 640px) {
+    .fi-header .fi-ac {
+        > .pb-phone-only,
+        > :has(.pb-phone-only) {
+            display: none;
+        }
+    }
+
     .fi-header {
         .fi-ac {
             padding-left: 2rem;
         }
     }
 
+    // Filament 5 sizes the heading column to its content (width: max-content) and
+    // lets the header wrap, so a long product title pushes the actions onto a new
+    // line. The heading column shrinks instead, and the title wraps.
+    .fi-header {
+        flex-wrap: nowrap;
+    }
+
+    .fi-header > div:first-child:not(.fi-header-actions-ctn) {
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 0;
+    }
+
     // Product titles wrap over several lines, so keep the actions level with the first line
-    // instead of floating in the middle of the heading (Filament defaults to sm:items-center).
-    .product-view .fi-header {
-        align-items: flex-start;
+    // instead of floating in the middle of the heading.
+    .product-view .fi-header-actions-ctn,
+    .fi-resource-edit-record-page .fi-header-actions-ctn {
+        align-self: flex-start;
     }
 }
 
-@media screen and (max-width: 640px) {
+@media screen and (max-width: 639.98px) {
     .fi-main {
         padding-bottom: 3rem;
     }
@@ -105,4 +138,19 @@
         border: 1px solid #555;
     }
 
+}
+
+// Less space between the sidebar and the content on large screens.
+@media screen and (min-width: 1024px) {
+    // Filament's own CSS loads after this file, so these selectors are more specific.
+    // _shell.scss lines up the topbar search with this padding.
+    .fi-main-ctn .fi-main {
+        padding-left: 1.5rem;
+        padding-right: 1.5rem;
+    }
+
+    .fi-sidebar .fi-sidebar-nav {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
 }

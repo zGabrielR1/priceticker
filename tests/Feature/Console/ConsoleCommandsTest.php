@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Store;
 use App\Models\User;
 use Database\Seeders\StoreSeeder;
+use Exception;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -157,13 +158,33 @@ class ConsoleCommandsTest extends TestCase
         $this->assertTrue(User::whereEmail('admin@example.com')->sole()->isAdmin());
     }
 
+    /**
+     * The published default password must not become a real admin password
+     * (GHSA-grf4-wwpc-58wc). A missing password is generated too.
+     */
+    public function test_the_initial_password_replaces_a_missing_or_published_default(): void
+    {
+        $this->assertSame('a-chosen-password', InitDatabase::initialPassword('a-chosen-password'));
+        // A chosen password is used exactly as set, spaces included.
+        $this->assertSame(' spaced pass ', InitDatabase::initialPassword(' spaced pass '));
+
+        foreach ([null, '', '   ', 'admin', ' Admin '] as $configured) {
+            $generated = InitDatabase::initialPassword($configured);
+
+            $this->assertGreaterThanOrEqual(20, strlen($generated), var_export($configured, true));
+            $this->assertNotSame('admin', strtolower($generated));
+        }
+
+        $this->assertNotSame(InitDatabase::initialPassword(null), InitDatabase::initialPassword(null));
+    }
+
     public function test_init_database_command_detects_database_connection()
     {
         // Verify we can connect to the database
         try {
             DB::connection()->getPdo();
             $this->assertTrue(true);
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             $this->fail('Database connection failed: '.$e->getMessage());
         }
     }

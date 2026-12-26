@@ -10,6 +10,7 @@ Route::get('manifest.json', ManifestController::class);
 Route::get('/', HomeController::class)->name('home');
 
 Route::prefix('admin/products')->name('filament.admin.resources.products.')
+    ->middleware('auth')
     ->group(function () {
         Route::post('/{product}/fetch', [ProductController::class, 'fetch'])
             ->name('fetch');

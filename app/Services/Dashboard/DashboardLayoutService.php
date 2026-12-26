@@ -6,7 +6,23 @@ use App\Models\User;
 
 class DashboardLayoutService
 {
-    public const SECTION_KEYS = ['stat_bar', 'buy_now', 'recently_dropped', 'needs_attention'];
+    public const SECTION_KEYS = ['stat_bar', 'buy_now', 'recently_dropped', 'needs_attention', 'alerts'];
+
+    /**
+     * Dashboard panels that the user can open and close. They are closed by default.
+     */
+    public const PANEL_KEYS = ['needs_attention', 'alerts'];
+
+    public const VIEW_CARDS = 'cards';
+
+    public const VIEW_LIST = 'list';
+
+    public const VIEW_GALLERY = 'gallery';
+
+    /**
+     * The ways to show the watchlist products. Cards is the default.
+     */
+    public const VIEW_MODES = [self::VIEW_CARDS, self::VIEW_LIST, self::VIEW_GALLERY];
 
     /**
      * Default visibility per section for users with no stored preference.
@@ -17,7 +33,8 @@ class DashboardLayoutService
         'stat_bar' => false,
         'buy_now' => true,
         'recently_dropped' => false,
-        'needs_attention' => false,
+        'needs_attention' => true,
+        'alerts' => true,
     ];
 
     public function __construct(private readonly User $user) {}
@@ -79,6 +96,20 @@ class DashboardLayoutService
         return self::DEFAULT_VISIBILITY[$key] ?? true;
     }
 
+    public function isPanelExpanded(string $key): bool
+    {
+        return (bool) data_get($this->user->settings, "dashboard.panels.$key.expanded", false);
+    }
+
+    public function togglePanel(string $key): void
+    {
+        if (! in_array($key, self::PANEL_KEYS, true)) {
+            return;
+        }
+
+        $this->write("dashboard.panels.$key.expanded", ! $this->isPanelExpanded($key));
+    }
+
     public function toggleCategoryCollapse(string $signature): void
     {
         $collapsed = (array) data_get($this->user->settings, 'dashboard.categories.collapsed', []);
@@ -88,6 +119,37 @@ class DashboardLayoutService
             : [...$collapsed, $signature];
 
         $this->write('dashboard.categories.collapsed', $collapsed);
+    }
+
+    /**
+     * Collapse or expand several groups in one write. The state of every
+     * other group stays as it is.
+     *
+     * @param  array<int, string>  $signatures
+     */
+    public function setCategoriesCollapsed(array $signatures, bool $collapsed): void
+    {
+        $current = (array) data_get($this->user->settings, 'dashboard.categories.collapsed', []);
+
+        $this->write('dashboard.categories.collapsed', $collapsed
+            ? array_values(array_unique([...$current, ...$signatures]))
+            : array_values(array_diff($current, $signatures)));
+    }
+
+    public function viewMode(): string
+    {
+        $mode = data_get($this->user->settings, 'dashboard.view', self::VIEW_CARDS);
+
+        return in_array($mode, self::VIEW_MODES, true) ? $mode : self::VIEW_CARDS;
+    }
+
+    public function setViewMode(string $mode): void
+    {
+        if (! in_array($mode, self::VIEW_MODES, true)) {
+            return;
+        }
+
+        $this->write('dashboard.view', $mode);
     }
 
     /**

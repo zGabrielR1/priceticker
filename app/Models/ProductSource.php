@@ -5,8 +5,8 @@ namespace App\Models;
 use App\Enums\ProductSourceStatus;
 use App\Enums\ProductSourceType;
 use App\Enums\ScraperService;
+use App\Models\Concerns\HasScraperOptions;
 use App\Services\ProductSourceSearchService;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,14 +19,16 @@ use Spatie\Sluggable\SlugOptions;
  * @property string $name
  * @property string $search_url
  * @property string $scraper_service
+ * @property array $scraper_options
  * @property string $type_label
  * @property ?ProductSourceType $type
+ * @property ?Store $store
  * @property ?int $user_id
  * @property string $updated_at
  */
 class ProductSource extends Model
 {
-    use HasFactory, HasSlug;
+    use HasFactory, HasScraperOptions, HasSlug;
 
     protected $fillable = [
         'name',
@@ -90,12 +92,12 @@ class ProductSource extends Model
      * Scopes.
      **************************************************/
 
-    public function scopeStatus(Builder $query, ProductSourceStatus $status): Builder
+    public function scopeStatus(EloquentBuilder $query, ProductSourceStatus $status): EloquentBuilder
     {
         return $query->where('status', $status->value);
     }
 
-    public function scopeEnabled(Builder $query): Builder
+    public function scopeEnabled(EloquentBuilder $query): EloquentBuilder
     {
         return $query->status(ProductSourceStatus::Active);
     }
@@ -134,7 +136,7 @@ class ProductSource extends Model
         ];
     }
 
-    public static function userScopedQuery(?User $user = null, int $max = 100, bool $enabledOnly = true): Builder
+    public static function userScopedQuery(?User $user = null, int $max = 100, bool $enabledOnly = true): EloquentBuilder
     {
         /** @var ?User $user */
         $user = $user ?? auth()->user();
