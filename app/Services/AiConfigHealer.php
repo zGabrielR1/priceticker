@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Actions\CreateStoreAction;
 use App\Dto\AiProviderConfigDto;
+use App\Dto\AvailabilityStrategyDto;
 use App\Dto\StoreScraperStrategySetDto;
 use App\Enums\AiFeature;
 use App\Enums\ScraperService;
@@ -12,6 +13,7 @@ use App\Models\Price;
 use App\Models\Store;
 use App\Models\Url;
 use App\Services\Ai\HealingContext;
+use App\Services\Ai\StoreHints;
 use App\Services\Ai\Tools\FetchPageHtmlTool;
 use App\Services\Ai\Tools\TestCssSelectorTool;
 use App\Services\Ai\Tools\TestRegexTool;
@@ -23,6 +25,7 @@ use Illuminate\JsonSchema\Types\ObjectType;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Uri;
+use Jez500\WebScraperForLaravel\Facades\WebScraper;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -39,6 +42,12 @@ class AiConfigHealer
      * is also the auto-release safety net if the process dies mid-heal.
      */
     public const int LOCK_SECONDS = 600;
+
+    /**
+     * Failed fetch statuses that mean the store blocked the request, so a heal can
+     * try a fresh fetch through the browser.
+     */
+    protected const array BLOCKED_FETCH_STATUSES = [401, 403, 429];
 
     /** @var array<int, string> Fields that must validate before applying. */
     protected const array REQUIRED_FIELDS = ['price', 'title'];
@@ -123,9 +132,18 @@ class AiConfigHealer
             return $scrapeResult;
         }
 
-        $html = data_get($scrapeResult, 'body');
+        // A block page is not the product page, so healing ignores its body and fetches a fresh page.
+        $html = data_get($scrapeResult, ScrapeUrl::BLOCKED_PAGE_KEY) ? null : data_get($scrapeResult, 'body');
 
-        if (blank($html)) {
+        // A failed fetch has no page, so healing fetches a fresh one, static then in the
+        // browser. That is how a store blocked by a challenge page (eg a 403) recovers.
+        if (blank($html) && ! data_get($scrapeResult, ScrapeUrl::SCRAPE_FAILED_KEY)) {
+            return $scrapeResult;
+        }
+
+        // Only a blocked fetch can be healed. A timeout or a server error is an outage,
+        // and a heal during an outage costs a heal attempt and can rewrite a working config.
+        if (data_get($scrapeResult, ScrapeUrl::SCRAPE_FAILED_KEY) && ! $this->isBlockedFetch($scrapeResult)) {
             return $scrapeResult;
         }
 
@@ -206,7 +224,7 @@ class AiConfigHealer
      * exists) or repairing (when one does) its scrape_strategy via the AI agent.
      * Returns the usable Store, or null when AI is unavailable/opted-out/fails.
      */
-    public function healStoreForUrl(string $url, ?Store $store, ?string $html): ?Store
+    public function healStoreForUrl(string $url, ?Store $store, ?string $html, ?int $userId = null): ?Store
     {
         if ($store !== null && $store->ai_self_healing_disabled) {
             return null;
@@ -258,7 +276,7 @@ class AiConfigHealer
                 return $store;
             }
 
-            $attributes = AutoCreateStore::buildAttributes($url, $config['fields']);
+            $attributes = AutoCreateStore::buildAttributes($url, $config['fields'], $userId);
 
             if ($config['usedBrowser']) {
                 data_set($attributes, 'settings.scraper_service', ScraperService::Api->value);
@@ -290,7 +308,7 @@ class AiConfigHealer
      * model calls) for synchronous callers. Omit it — as the admin UI does — to let the
      * provider's own timeout apply, which is the right ceiling when a human chose to wait.
      *
-     * @return array{fields: array<string, array<string, mixed>>, extracted: array<string, mixed>, usedBrowser: bool}|null
+     * @return array{fields: array<string, array<string, mixed>>, extracted: array<string, mixed>, usedBrowser: bool, html?: ?string}|null
      */
     public function previewForUrl(string $url, ?Store $store, ?string $html = null, ?ExtractionBudget $budget = null): ?array
     {
@@ -308,7 +326,7 @@ class AiConfigHealer
      * heuristics first on the static HTML, then on browser-rendered HTML, and only
      * falls back to the AI agent when the heuristics cannot build a config.
      *
-     * @return array{fields: array<string, array<string, mixed>>, extracted: array<string, mixed>, usedBrowser: bool}|null
+     * @return array{fields: array<string, array<string, mixed>>, extracted: array<string, mixed>, usedBrowser: bool, html?: ?string}|null
      */
     protected function resolveConfigForUrl(string $url, ?Store $store, ?string $html, AiProviderConfigDto $provider, ?ExtractionBudget $budget = null): ?array
     {
@@ -327,7 +345,7 @@ class AiConfigHealer
         if ($detected = $this->detectConfig($url, (string) $context->getHtml())) {
             $this->log($url)->info('Store config detected deterministically.', ['fields' => array_keys($detected['fields']), 'rendered' => false]);
 
-            return ['fields' => $detected['fields'], 'extracted' => $detected['extracted'], 'usedBrowser' => $context->usedBrowser()];
+            return ['fields' => $detected['fields'], 'extracted' => $detected['extracted'], 'usedBrowser' => $context->usedBrowser(), 'html' => $context->getHtml()];
         }
 
         if (! $context->usedBrowser()) {
@@ -343,7 +361,7 @@ class AiConfigHealer
             if ($browserFetched && ($detected = $this->detectConfig($url, (string) $context->getHtml()))) {
                 $this->log($url)->info('Store config detected deterministically.', ['fields' => array_keys($detected['fields']), 'rendered' => true]);
 
-                return ['fields' => $detected['fields'], 'extracted' => $detected['extracted'], 'usedBrowser' => true];
+                return ['fields' => $detected['fields'], 'extracted' => $detected['extracted'], 'usedBrowser' => true, 'html' => $context->getHtml()];
             }
         }
 
@@ -353,7 +371,7 @@ class AiConfigHealer
             return null;
         }
 
-        return ['fields' => $result['validated'], 'extracted' => $result['extracted'], 'usedBrowser' => $context->usedBrowser()];
+        return ['fields' => $result['validated'], 'extracted' => $result['extracted'], 'usedBrowser' => $context->usedBrowser(), 'html' => $context->getHtml()];
     }
 
     /**
@@ -395,6 +413,60 @@ class AiConfigHealer
     }
 
     /**
+     * Whether a failed fetch was blocked by the store (eg a challenge page), which a
+     * fresh fetch through the browser can get past. An error from a scraper provider's
+     * own API (a bad key, used-up credits) is not a store block.
+     *
+     * @param  array<string, mixed>  $scrapeResult
+     */
+    protected function isBlockedFetch(array $scrapeResult): bool
+    {
+        if (data_get($scrapeResult, ScrapeUrl::BLOCKED_PAGE_KEY)) {
+            return true;
+        }
+
+        return collect(data_get($scrapeResult, 'errors', []))
+            ->reject(fn (mixed $error): bool => (bool) data_get($error, ScrapeUrl::PROVIDER_ERROR_KEY))
+            ->contains(fn (mixed $error): bool => in_array((int) data_get($error, 'code'), self::BLOCKED_FETCH_STATUSES, true));
+    }
+
+    /**
+     * Read the store's availability from the page healing fetched, so a healed failed
+     * fetch resolves its stock by the same rule as a normal scrape. Returns false when
+     * the stock cannot be read from that page.
+     *
+     * @param  array{extracted: array<string, mixed>, html?: ?string}  $config
+     * @param  array<string, mixed>  $scrapeResult
+     */
+    protected function applyHealedAvailability(Store $store, array $config, array &$scrapeResult): bool
+    {
+        if (filled($config['extracted']['availability'] ?? null)) {
+            return true;
+        }
+
+        $availabilityStrategy = data_get($store, 'scrape_strategy.availability');
+
+        if (! $availabilityStrategy instanceof AvailabilityStrategyDto) {
+            return true;
+        }
+
+        $html = $config['html'] ?? null;
+
+        if (blank($html)) {
+            return false;
+        }
+
+        try {
+            $scraper = WebScraper::make(ScraperService::Http->value)->setBody((string) $html);
+            $scrapeResult['availability'] = StrategyExtractor::extract($scraper, $availabilityStrategy, 'availability');
+        } catch (Throwable) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * @param  array<string, mixed>  $scrapeResult
      * @return array<string, mixed>
      */
@@ -413,6 +485,14 @@ class AiConfigHealer
 
         foreach ($config['extracted'] as $field => $value) {
             data_set($scrapeResult, $field, $value);
+        }
+
+        // After a failed fetch the healed values come from a page healing fetched itself,
+        // so the result no longer counts as a failed scrape. The stock must come from that
+        // page too: if it cannot be read, the flag stays so the stock is left as it was.
+        if (! data_get($scrapeResult, ScrapeUrl::SCRAPE_FAILED_KEY)
+            || $this->applyHealedAvailability($store, $config, $scrapeResult)) {
+            unset($scrapeResult[ScrapeUrl::SCRAPE_FAILED_KEY]);
         }
 
         $this->log($url->url)->info('Store scraper config healed.', [
@@ -460,7 +540,7 @@ class AiConfigHealer
 
         try {
             $proposal = $this->ai->runAgent(
-                self::PROMPT,
+                self::PROMPT.StoreHints::forPrompt($context->store->ai_hints),
                 $this->schema(),
                 'Develop an extraction plan for this product page: '.$url,
                 $tools,
@@ -540,10 +620,16 @@ class AiConfigHealer
     }
 
     /**
-     * Switch a store to the browser scraper service (in memory; caller persists).
+     * Switch a store from the HTTP scraper to the browser scraper service (in memory;
+     * caller persists).
      */
     protected function useBrowserScraper(Store $store): void
     {
+        // Healing never moves a store off a scraper provider.
+        if ($store->scraper_service !== ScraperService::Http->value) {
+            return;
+        }
+
         $settings = $store->settings ?? [];
         $settings['scraper_service'] = ScraperService::Api->value;
         $store->settings = $settings;
@@ -603,7 +689,7 @@ class AiConfigHealer
 
     protected function log(string $url): LoggerInterface
     {
-        // @phpstan-ignore-next-line - withContext is valid.
+        // @pun-ignore-next-line analyse/undefined/method -- withContext is valid.
         return Log::channel('db')->withContext(['url' => $url]);
     }
 }

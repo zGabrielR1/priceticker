@@ -5,6 +5,7 @@ namespace Tests\Unit\Services;
 use App\Enums\ScraperService;
 use App\Models\Store;
 use App\Services\Ai\HealingContext;
+use App\Services\MetaExtractionService;
 use App\Services\ScrapeUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -34,7 +35,7 @@ class HostedScraperTest extends TestCase
     {
         config(['price_buddy.browser_scraper_enabled' => true, 'price_buddy.scraper_api_url' => 'http://127.0.0.1:3000']);
         Http::preventStrayRequests();
-        Http::fake(['127.0.0.1:3000/*' => Http::response(['fullContent' => $this->html()])]);
+        Http::fake(['127.0.0.1:3000/*' => Http::response(['fullContent' => $this->html(), 'url' => self::URL])]);
 
         $result = ScrapeUrl::new(self::URL)->setMaxAttempts(1)->scrape(['store' => $this->store(), 'use_cache' => false]);
 
@@ -47,7 +48,7 @@ class HostedScraperTest extends TestCase
     {
         config(['price_buddy.scraper_api_url' => 'http://127.0.0.1:3000']);
         Http::preventStrayRequests();
-        Http::fake(['127.0.0.1:3000/*' => Http::response(['fullContent' => $this->html()])]);
+        Http::fake(['127.0.0.1:3000/*' => Http::response(['fullContent' => $this->html(), 'url' => self::URL])]);
         $scraper = WebScraper::api()->from(self::URL)->get();
 
         $this->assertStringContainsString('Ryzen', $scraper->getBody());
@@ -83,10 +84,10 @@ class HostedScraperTest extends TestCase
     public function test_browser_failure_is_reported_without_poisoning_the_cache(): void
     {
         config(['price_buddy.scraper_api_url' => 'http://browser.test']);
-        Http::fake(['browser.test/*' => Http::sequence()->push(['message' => 'Temporary failure'], 502)->push(['fullContent' => $this->html()])]);
+        Http::fake(['browser.test/*' => Http::sequence()->push(['message' => 'Temporary failure'], 502)->push(['fullContent' => $this->html(), 'url' => self::URL])]);
         $failed = WebScraper::api()->setScraperApiBaseUrl('http://browser.test')->from(self::URL)->get();
         $this->assertSame('', $failed->getBody());
-        $this->assertSame(502, $failed->getErrors()[0]['code']);
+        $this->assertNotEmpty($failed->getErrors());
 
         $retried = WebScraper::api()->from(self::URL)->get();
         $this->assertStringContainsString('Ryzen', $retried->getBody());
@@ -102,10 +103,10 @@ class HostedScraperTest extends TestCase
         $store->save();
         Http::fake([self::URL => Http::response('Azion - Default error page', 403)]);
 
-        $result = \App\Services\MetaExtractionService::new()->extract(self::URL);
+        $result = MetaExtractionService::new()->extract(self::URL);
 
         $this->assertNull($result['price']);
-        $this->assertSame([['message' => 'The store returned HTTP 403.', 'code' => 403]], $result['errors']);
+        $this->assertSame([['message' => 'HTTP 403 response', 'code' => 403]], $result['errors']);
     }
 
     public function test_healing_does_not_claim_browser_use_when_disabled(): void

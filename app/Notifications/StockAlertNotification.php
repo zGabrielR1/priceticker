@@ -5,9 +5,10 @@ namespace App\Notifications;
 use App\Models\Product;
 use App\Models\Url;
 use App\Models\User;
+use App\Notifications\Messages\DiscordProductMessage;
 use App\Notifications\Messages\GenericNotificationMessage;
 use App\Services\Helpers\NotificationsHelper;
-use Filament\Notifications\Actions\Action;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification as DatabaseNotification;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -24,9 +25,21 @@ class StockAlertNotification extends Notification
 {
     protected ?Product $product;
 
+    protected bool $isTest = false;
+
     public function __construct(protected Url $url)
     {
         $this->product = $url->product;
+    }
+
+    /**
+     * Mark as a test so the title makes it clear the stock status did not change.
+     */
+    public function asTest(): static
+    {
+        $this->isTest = true;
+
+        return $this;
     }
 
     /**
@@ -93,7 +106,7 @@ class StockAlertNotification extends Notification
             'storeName' => $this->url->store_name,
             'productUrl' => $this->getUrl(),
             'productName' => Str::limit(($this->product->title ?? 'Unknown product'), 100),
-            'imgUrl' => $this->product?->image,
+            'imgUrl' => $this->product?->absoluteImageUrl(),
         ];
     }
 
@@ -119,9 +132,11 @@ class StockAlertNotification extends Notification
         return $this->genericMessage();
     }
 
-    public function toDiscord($notifiable)
+    public function toDiscord($notifiable): DiscordProductMessage
     {
-        return $this->genericMessage();
+        $message = DiscordProductMessage::forStockAlert($this->url);
+
+        return $this->isTest ? $message->asTest() : $message;
     }
 
     public function toNtfy($notifiable)
@@ -139,7 +154,7 @@ class StockAlertNotification extends Notification
 
     protected function getTitle(): string
     {
-        return 'Back in stock: '.$this->url->product_name_short;
+        return ($this->isTest ? 'Test: ' : '').'Back in stock: '.$this->url->product_name_short;
     }
 
     protected function getSummary(): string
@@ -147,8 +162,11 @@ class StockAlertNotification extends Notification
         return $this->url->store_name.' has '.$this->url->product_name_short.' back in stock';
     }
 
+    /**
+     * The full URL of the product page. An email client cannot open a relative link.
+     */
     protected function getUrl(): string
     {
-        return $this->url->product_url;
+        return url($this->url->product_url);
     }
 }

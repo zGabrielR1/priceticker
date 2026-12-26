@@ -108,7 +108,7 @@ return [
         'scrape_strategy' => [
             'title' => ['type' => 'selector', 'value' => '#productTitle'],
             'price' => ['type' => 'selector', 'value' => '.a-price > .a-offscreen'],
-            'image' => ['type' => 'selector', 'value' => '#landingImage|src'],
+            'image' => ['type' => 'regex', 'value' => '~"(?:large|hiRes)":"(https://[^"]+)"~'],
             'availability' => ['type' => 'selector', 'value' => '#availability'],
         ],
     ],

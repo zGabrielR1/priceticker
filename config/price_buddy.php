@@ -29,6 +29,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Let the scrapers fetch private and reserved hosts.
+    |--------------------------------------------------------------------------
+    |
+    | By default the scrapers refuse URLs whose host is internal, loopback,
+    | link-local or otherwise reserved (SSRF protection). Set this to true only
+    | if you track products on a host in your own network and trust every user.
+    |
+    */
+    'allow_private_scrape_hosts' => (bool) env('SCRAPER_ALLOW_PRIVATE_HOSTS', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Meta extraction (POST /api/meta-extraction).
     |--------------------------------------------------------------------------
     |
@@ -97,9 +109,13 @@ return [
             ],
             ScraperStrategyType::xPath->value => [],
             ScraperStrategyType::Regex->value => [
-                '~\"price\"\:\s?\"(.*?)\"~',        // Something that looks like a price, in a json object, eg "price": "99.99"
-                '~>\$([\d,]+(\.\d{2})?)<~',         // Something that looks like a price, in a tag, eg >$99.99< or >$3,924.80<
-                '~\$([\d,]+(\.\d{2})?)~',           // Something that looks like a price, not in a tag
+                '~\"price\"\:\s?\"(.*?)\"~',                       // Something that looks like a price, in a json object, eg "price": "99.99"
+                '~\"price\"\:\s?(\d[\d,]*(?:\.\d{1,2})?)~',           // Unquoted price in a json object, eg "price": 99.99
+                '~>\$([\d,]+(\.\d{2})?)<~',                         // Something that looks like a price, in a tag, eg >$99.99< or >$3,924.80<
+                '~<!--[^-]*+(?:-(?!->)[^-]*+)*+-->(*SKIP)(*FAIL)|<(?i:script)(?=[\s/>])[^>]*+>[^<]*+(?:<(?!/(?i:script)\s*+>)[^<]*+)*+</(?i:script)\s*+>(*SKIP)(*FAIL)|\b(?i:on[a-z]++)\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\')(*SKIP)(*FAIL)|(?<![a-z0-9_.$=\[])\$([\d,]++(\.\d{2})?+)~', // Something that looks like a price, not in a tag, eg $35, AU$59.79 or "$35". It skips HTML comments, <script> elements and on* event handler attributes, so JS back-references such as "$1" do not match
+                '~₹\s*(\d[\d,]*(?:\.\d{2})?)~',                     // Indian Rupee: ₹99.00 or ₹1,999
+                '~(?<![A-Za-z0-9])Rs\.?\s*(\d[\d,]*(?:\.\d{2})?)~',    // Indian Rupee: Rs.99.00 or Rs 1,999
+                '~\bINR\s*(\d[\d,]*(?:\.\d{2})?)~',                  // Indian Rupee: INR 99.00
             ],
         ],
         'image' => [
@@ -110,7 +126,7 @@ return [
             ],
             ScraperStrategyType::xPath->value => [],
             ScraperStrategyType::Regex->value => [
-                '~\"hiRes\":\"(.+?)\"~',            // Amazon
+                '~\"(?:large|hiRes)\":\"(https?://[^\"]+)\"~', // Amazon, "hiRes" is null on small images
                 '~\"image\"\:\s?\"(.*?\.jpg)\"~',   // Something that looks like an image, in a json object, eg "price": "99.99"
                 '~\"image\"\:\s?\"(.*?\.png)\"~',   // Something that looks like an image, in a json object, eg "price": "99.99"
             ],

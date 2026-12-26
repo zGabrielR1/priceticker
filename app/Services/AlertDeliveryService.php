@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\NotificationMethods;
+use App\Models\Favorite;
 use App\Models\User;
 use App\Models\Watch;
 use App\Notifications\Channels\NtfyChannel;
@@ -23,7 +24,8 @@ class AlertDeliveryService
             'from' => config('mail.from.name').' <'.config('mail.from.address').'>',
             'to' => [$user->email],
             'subject' => $message['title'],
-            'text' => $message['body']."\n\n".$message['url']."\n\nManage alerts in PriceTicker → Watches and your notification settings.",
+            'text' => $message['body']."\n\n".$message['url']."\n\n".(isset($message['favorite_id'])
+                ? 'Gerencie seus alertas em '.route('site.favorites') : 'Manage alerts in PriceTicker → Watches and your notification settings.'),
         ];
         if ($channel === 'ntfy') {
             $settings = NtfyChannel::getSettings($user);
@@ -35,6 +37,16 @@ class AlertDeliveryService
                     'priority' => 3, 'tags' => ['moneybag'],
                 ],
             ];
+        }
+        if ($channel === 'whatsapp') {
+            // Keys and tokens are read when the message is sent, never stored here.
+            $payload = [
+                'phone' => WhatsAppClient::settings($user)['phone'],
+                'message' => ['title' => $message['title'], 'body' => $message['body'], 'url' => $message['url']],
+            ];
+        }
+        if (isset($message['favorite_id'], $message['price'])) {
+            $payload['_favorite'] = ['id' => (int) $message['favorite_id'], 'price' => (float) $message['price']];
         }
         if ($watchId && isset($message['price'])) {
             $payload['_offer_price'] = (float) $message['price'];
@@ -64,7 +76,7 @@ class AlertDeliveryService
                 if (! $row || $row->status !== 'pending' || now()->lt($row->next_attempt_at)) {
                     continue;
                 }
-                $method = $channel === 'ntfy' ? NotificationMethods::Ntfy : NotificationMethods::Mail;
+                $method = NotificationMethods::from($channel);
                 $user = User::find($row->user_id);
                 $watch = $row->watch_id ? Watch::find($row->watch_id) : null;
                 if (! $user || ! NotificationsHelper::isEnabled($method)
@@ -90,6 +102,12 @@ class AlertDeliveryService
                         continue;
                     }
                 }
+                if (isset($payload['_favorite']) && ! $this->favoriteStillQualifies($payload['_favorite'])) {
+                    DB::table('alert_deliveries')->where('id', $row->id)->update(['status' => 'cancelled', 'last_error' => 'Offer no longer qualifies', 'updated_at' => now()]);
+                    $counts['cancelled']++;
+
+                    continue;
+                }
                 // Resend remembers keys for 24h. Stop before that deduplication window closes.
                 if (now()->subHours(23)->gte($row->created_at)) {
                     $this->failed($row->id, 'Retry window expired');
@@ -97,11 +115,13 @@ class AlertDeliveryService
 
                     continue;
                 }
-                unset($payload['_offer_price']);
+                unset($payload['_offer_price'], $payload['_favorite']);
                 $settings = $channel === 'ntfy' ? NtfyChannel::getSettings($user) : [];
-                $destinationChanged = $channel === 'ntfy'
-                    ? ($payload['message']['topic'] !== $settings['topic'] || $payload['server_url'] !== $settings['server_url'])
-                    : $payload['to'] !== [$user->email];
+                $destinationChanged = match ($channel) {
+                    'ntfy' => $payload['message']['topic'] !== $settings['topic'] || $payload['server_url'] !== $settings['server_url'],
+                    'whatsapp' => $payload['phone'] !== WhatsAppClient::settings($user)['phone'],
+                    default => $payload['to'] !== [$user->email],
+                };
                 if ($destinationChanged) {
                     DB::table('alert_deliveries')->where('id', $row->id)->update(['status' => 'cancelled', 'last_error' => 'Destination changed', 'updated_at' => now()]);
                     $counts['cancelled']++;
@@ -113,7 +133,9 @@ class AlertDeliveryService
                 $code = 0;
                 $providerId = null;
                 try {
-                    if ($channel === 'ntfy') {
+                    if ($channel === 'whatsapp') {
+                        ['code' => $code, 'id' => $providerId] = app(WhatsAppClient::class)->send($user, $payload['message']);
+                    } elseif ($channel === 'ntfy') {
                         $request = Http::acceptJson()->timeout(15)->withoutRedirecting();
                         if (! empty($settings['username']) && ! empty($settings['password'])) {
                             $request = $request->withBasicAuth($settings['username'], $settings['password']);
@@ -127,13 +149,15 @@ class AlertDeliveryService
                             ->withHeaders(['Idempotency-Key' => $row->idempotency_key])
                             ->post('https://api.resend.com/emails', $payload);
                     }
-                    $code = $response->status();
-                    if ($response->successful()) {
-                        $providerId = $response->json('id');
+                    if (isset($response)) {
+                        $code = $response->status();
+                        $providerId = $response->successful() ? $response->json('id') : null;
                     }
                     // Do not persist provider bodies: they can contain personal data.
                 } catch (Throwable $e) {
                     $code = 0;
+                } finally {
+                    unset($response);
                 }
                 if (is_string($providerId) && $providerId !== '') {
                     DB::table('alert_deliveries')->where('id', $row->id)->update([
@@ -158,6 +182,15 @@ class AlertDeliveryService
         Cache::put('discovery:delivery:'.$channel.':heartbeat', now()->toIso8601String(), now()->addHour());
 
         return $counts;
+    }
+
+    /** @param array{id: int, price: float} $alert */
+    private function favoriteStillQualifies(array $alert): bool
+    {
+        $favorite = Favorite::with('product')->find($alert['id']);
+
+        return $favorite?->alerts_enabled === true && $favorite->product?->best_price !== null
+            && $favorite->product->best_price <= $alert['price'] * 1.02;
     }
 
     private function failed(int $id, string $reason): void

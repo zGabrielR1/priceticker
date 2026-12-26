@@ -19,7 +19,7 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     container:
-      image: jez500/pricebuddy-tests-8.4:latest
+      image: jez500/pricebuddy-tests-8.5:latest
 
     services:
       mysql:
@@ -49,13 +49,13 @@ jobs:
           cp envs/.env.ci .env
           php artisan key:generate
       -
-        name: Check coding standards
-        run: vendor/bin/pint --test -vv
-      -
-        name: Static code analysis
-        run: vendor/bin/phpstan analyse --memory-limit=1G
+        name: Check coding standards and static analysis
+        run: vendor/bin/pun check
       -
         name: Run Testsuite
+        env:
+          # Real env vars win over the blank DB_PASSWORD in phpunit.xml.
+          DB_PASSWORD: password
         run: |
           sed -i -e 's/tests_db/mysql/g' phpunit.xml
           php -d memory_limit=512M artisan test -p

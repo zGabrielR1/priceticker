@@ -26,16 +26,26 @@ class KeyPagesTest extends TestCase
         ]);
     }
 
-    public function test_homepage_redirects()
+    public function test_homepage_is_public()
     {
-        $this->get('/')
-            ->assertRedirect(route('filament.admin.pages.home-dashboard'));
+        $this->get('/')->assertOk()->assertSee('Categorias');
     }
 
     public function test_admin_requires_login()
     {
         $this->get(route('filament.admin.pages.home-dashboard'))
             ->assertRedirect(route('filament.admin.auth.login'));
+    }
+
+    /**
+     * Filament 5 styles `.fi-simple-main` as a card, which draws a second box inside the auth frame.
+     */
+    public function test_login_form_is_not_wrapped_in_a_card(): void
+    {
+        $this->get(route('filament.admin.auth.login'))
+            ->assertOk()
+            ->assertSee('auth-frame', false)
+            ->assertDontSee('fi-simple-main ', false);
     }
 
     public function test_can_view_dash_when_auth()

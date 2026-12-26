@@ -7,9 +7,10 @@ use App\Enums\Icons;
 use App\Models\Product;
 use App\Models\Url;
 use App\Models\UrlResearch;
+use App\Services\ScrapeUrl;
 use Exception;
+use Filament\Actions\BulkAction;
 use Filament\Actions\Concerns\CanCustomizeProcess;
-use Filament\Tables\Actions\BulkAction;
 use Illuminate\Database\Eloquent\Collection;
 
 class AddSearchResultUrlBulkAction extends BulkAction
@@ -50,7 +51,7 @@ class AddSearchResultUrlBulkAction extends BulkAction
                     try {
                         /** @var Product $product */
                         $product = call_user_func(new CreateProductAction, [
-                            'title' => $searchQuery,
+                            'title' => self::productTitle($records, $searchQuery),
                         ]);
                     } catch (Exception $e) {
                         logger()->error('Failed to create product from search: '.$e->getMessage(), [
@@ -61,7 +62,7 @@ class AddSearchResultUrlBulkAction extends BulkAction
                     }
                 }
 
-                /** @phpstan-ignore-next-line */
+                /** @pun-ignore-next-line analyse/types/argument */
                 $records->each(function (UrlResearch $result) use ($product, &$image) {
                     try {
                         // Create url and pass the product id and user id.
@@ -95,6 +96,24 @@ class AddSearchResultUrlBulkAction extends BulkAction
         });
 
         $this->deselectRecordsAfterCompletion();
+    }
+
+    /**
+     * The title for a product made from the selected results: the first result's title,
+     * as it is (the product's title setter decodes and cleans it once). The search query
+     * is used when that title is one CreateProductAction would refuse, eg blank or "0".
+     *
+     * @param  Collection<int, UrlResearch>  $records
+     */
+    public static function productTitle(Collection $records, ?string $searchQuery): ?string
+    {
+        /** @var ?UrlResearch $first */
+        $first = $records->first();
+        $title = $first?->getAttribute('title');
+
+        return is_string($title) && ! empty(trim($title)) && ! empty(ScrapeUrl::preSaveCleanTitle($title))
+            ? $title
+            : $searchQuery;
     }
 
     public function withSearchQuery(?string $searchQuery): self

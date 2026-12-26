@@ -27,16 +27,16 @@ enum ApiAbility: string
     public function label(): string
     {
         return match ($this) {
-            self::MetaExtractionExtract => 'Extract metadata from a URL',
-            self::UserDetail => 'Read the authenticated account',
-            self::ClientConfigRead => 'Read client capability configuration',
-            self::WatchesRead => 'Read watches and their rules',
-            self::WatchesWrite => 'Create, update and delete watches',
-            self::DevicesWrite => 'Register and remove push devices',
-            self::PricesRead => 'Read product price history',
-            self::AlertsRead => 'Read the alert inbox',
-            self::AlertsWrite => 'Mark alerts as read',
-            self::AccountManage => 'Manage the current API session',
+            self::MetaExtractionExtract => __('Extract metadata from a URL'),
+            self::UserDetail => __('Read the authenticated account'),
+            self::ClientConfigRead => __('Read client capability configuration'),
+            self::WatchesRead => __('Read watches and their rules'),
+            self::WatchesWrite => __('Create, update and delete watches'),
+            self::DevicesWrite => __('Register and remove push devices'),
+            self::PricesRead => __('Read product price history'),
+            self::AlertsRead => __('Read the alert inbox'),
+            self::AlertsWrite => __('Mark alerts as read'),
+            self::AccountManage => __('Manage the current API session'),
         };
     }
 

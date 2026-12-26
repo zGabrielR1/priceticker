@@ -4,7 +4,7 @@ return [
     // Operator-managed: never accept arbitrary fetch URLs from mobile clients.
     // See docs/discovery.md for VTEX and normalized JSON source contracts.
     'sources' => array_replace(
-        env('DISCOVERY_PROFILE') === 'hardware' ? require __DIR__.'/discovery-hardware.php' : [],
+        env('DISCOVERY_PROFILE', 'hardware') === 'hardware' ? require __DIR__.'/discovery-hardware.php' : [],
         json_decode(env('DISCOVERY_SOURCES', '{}'), true, 512, JSON_THROW_ON_ERROR),
     ),
     'webhook_secret' => env('DISCOVERY_WEBHOOK_SECRET', ''),

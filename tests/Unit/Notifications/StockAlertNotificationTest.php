@@ -27,13 +27,13 @@ class StockAlertNotificationTest extends TestCase
         $this->assertEquals(5, $message->priority);
     }
 
-    public function test_telegram_discord_ntfy_share_generic_message()
+    public function test_telegram_ntfy_apprise_share_generic_message()
     {
         [$user, $url] = $this->createStoreProductAndUrl('Test Store', 'Test Product');
 
         $notification = new StockAlertNotification($url);
 
-        foreach (['toTelegram', 'toDiscord', 'toNtfy', 'toApprise'] as $method) {
+        foreach (['toTelegram', 'toNtfy', 'toApprise'] as $method) {
             $message = $notification->{$method}($user);
             $this->assertInstanceOf(GenericNotificationMessage::class, $message);
             $this->assertEquals('Back in stock: Test Product', $message->title);
@@ -49,6 +49,37 @@ class StockAlertNotificationTest extends TestCase
         $this->assertEquals('Back in stock: Test Product', $data['title']);
         $this->assertEquals('Test Product', $data['productName']);
         $this->assertEquals('Test Store', $data['storeName']);
+    }
+
+    /**
+     * An email client cannot open a relative link or load a relative image.
+     */
+    public function test_email_links_and_image_are_absolute_urls()
+    {
+        [$user, $url] = $this->createStoreProductAndUrl('Test Store', 'Test Product');
+        $url->product->update(['image' => '/proxy.php?u=https://cdn.example.com/a.png']);
+
+        $notification = new StockAlertNotification($url->fresh());
+        $data = $notification->toArray($user);
+
+        $this->assertSame(url($url->product->view_url), $data['productUrl']);
+        $this->assertSame(url('/proxy.php?u=https://cdn.example.com/a.png'), $data['imgUrl']);
+
+        $html = (string) $notification->toMail($user)->render();
+        $this->assertStringContainsString('href="'.url($url->product->view_url).'"', $html);
+        $this->assertStringNotContainsString('href="'.$url->product->view_url.'"', $html);
+    }
+
+    /**
+     * The in-app notification keeps a path, so the link stays on the current host.
+     */
+    public function test_database_notification_view_link_is_a_path()
+    {
+        [$user, $url] = $this->createStoreProductAndUrl('Test Store', 'Test Product');
+
+        $data = (new StockAlertNotification($url))->toDatabase($user);
+
+        $this->assertSame($url->product->view_url, data_get($data, 'actions.0.url'));
     }
 
     /**

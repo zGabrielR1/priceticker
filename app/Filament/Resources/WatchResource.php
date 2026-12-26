@@ -3,12 +3,24 @@
 namespace App\Filament\Resources;
 
 use App\Enums\WatchType;
-use App\Filament\Resources\WatchResource\Pages;
+use App\Filament\Resources\WatchResource\Pages\CreateWatch;
+use App\Filament\Resources\WatchResource\Pages\EditWatch;
+use App\Filament\Resources\WatchResource\Pages\ListWatches;
 use App\Models\Watch;
-use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\KeyValue;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
-use Filament\Tables;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -18,43 +30,43 @@ class WatchResource extends Resource
 
     protected static ?int $navigationSort = 20;
 
-    protected static ?string $navigationIcon = 'heroicon-o-eye';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-eye';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form
-            ->schema([
-                Forms\Components\Section::make('Watch')
+        return $schema
+            ->components([
+                Section::make('Watch')
                     ->description(__('A Watch defines what to track and when to alert.'))
                     ->schema([
-                        Forms\Components\Select::make('type')
+                        Select::make('type')
                             ->label('Type')
                             ->options(WatchType::class)
                             ->required()
                             ->default(WatchType::Product->value),
-                        Forms\Components\TextInput::make('name')
+                        TextInput::make('name')
                             ->label('Name')
                             ->required()
                             ->maxLength(255),
-                        Forms\Components\Toggle::make('is_active')
+                        Toggle::make('is_active')
                             ->label('Active')
                             ->default(true),
                     ])->columns(3),
 
-                Forms\Components\Section::make('Config')
+                Section::make('Config')
                     ->description(__('Type-specific payload: urls, keywords, filters, top_n, brand, feeds, etc.'))
                     ->schema([
-                        Forms\Components\KeyValue::make('config')
+                        KeyValue::make('config')
                             ->label('Config')
                             ->keyLabel('Key')
                             ->valueLabel('Value')
                             ->reorderable(),
                     ]),
 
-                Forms\Components\Section::make('Rules')
+                Section::make('Rules')
                     ->description(__('max_price, min_pct_below_30d, min_pct_below_90d, record_low_only, store_allowlist (comma), channels (comma), cooldown_minutes.'))
                     ->schema([
-                        Forms\Components\KeyValue::make('rules')
+                        KeyValue::make('rules')
                             ->label('Rules')
                             ->keyLabel('Rule')
                             ->valueLabel('Value')
@@ -67,37 +79,37 @@ class WatchResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('name')
+                TextColumn::make('name')
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('type')
+                TextColumn::make('type')
                     ->badge()
                     ->sortable(),
-                Tables\Columns\IconColumn::make('is_active')
+                IconColumn::make('is_active')
                     ->boolean()
                     ->label('Active'),
-                Tables\Columns\TextColumn::make('last_alerted_at')
+                TextColumn::make('last_alerted_at')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                Tables\Columns\TextColumn::make('created_at')
+                TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('name')
             ->filters([
-                Tables\Filters\SelectFilter::make('type')
+                SelectFilter::make('type')
                     ->options(WatchType::class),
-                Tables\Filters\TernaryFilter::make('is_active')
+                TernaryFilter::make('is_active')
                     ->label('Active'),
             ])
-            ->actions([
-                Tables\Actions\EditAction::make(),
+            ->recordActions([
+                EditAction::make(),
             ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
                 ]),
             ])
             ->modifyQueryUsing(function (Builder $query) {
@@ -108,9 +120,9 @@ class WatchResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => Pages\ListWatches::route('/'),
-            'create' => Pages\CreateWatch::route('/create'),
-            'edit' => Pages\EditWatch::route('/{record}/edit'),
+            'index' => ListWatches::route('/'),
+            'create' => CreateWatch::route('/create'),
+            'edit' => EditWatch::route('/{record}/edit'),
         ];
     }
 }

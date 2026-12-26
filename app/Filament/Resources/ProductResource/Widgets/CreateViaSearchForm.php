@@ -4,26 +4,31 @@ namespace App\Filament\Resources\ProductResource\Widgets;
 
 use App\Enums\Icons;
 use App\Filament\Concerns\InteractsWithSearchProgress;
+use App\Filament\Traits\HasLoadingMessage;
 use App\Jobs\CacheSearchResults;
 use App\Models\Product;
 use App\Services\Helpers\IntegrationHelper;
 use App\Services\SearchService;
 use Carbon\Carbon;
-use Filament\Forms\Components\Actions\Action;
-use Filament\Forms\Components\Section;
+use Filament\Actions\Action;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
-use Filament\Forms\Form;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
 use Filament\Widgets\Widget;
 use Livewire\Attributes\Url;
 
 /**
- * @property Form $form
+ * @property Schema $form
  */
-class CreateViaSearchForm extends Widget implements HasForms
+class CreateViaSearchForm extends Widget implements HasActions, HasForms
 {
+    use HasLoadingMessage;
+    use InteractsWithActions;
     use InteractsWithForms;
     use InteractsWithSearchProgress;
 
@@ -31,7 +36,7 @@ class CreateViaSearchForm extends Widget implements HasForms
         'refreshSearchForm' => '$refresh',
     ];
 
-    protected static string $view = 'filament.resources.product-resource.widgets.create-via-search';
+    protected string $view = 'filament.resources.product-resource.widgets.create-via-search';
 
     public ?array $data = [];
 
@@ -73,13 +78,13 @@ class CreateViaSearchForm extends Widget implements HasForms
         }
     }
 
-    public function form(Form $form): Form
+    public function form(Schema $schema): Schema
     {
         $settings = IntegrationHelper::getSearchSettings();
         $prefix = data_get($settings, 'search_prefix');
 
-        return $form
-            ->schema([
+        return $schema
+            ->components([
                 Section::make('product_search')
                     ->description($this->product
                         ? null
@@ -138,7 +143,7 @@ class CreateViaSearchForm extends Widget implements HasForms
 
             Notification::make('searchJobAlreadyInProgress')
                 ->title(__('Search job already in progress'))
-                ->body(__('Started '.Carbon::parse($inProgress)->diffForHumans()))
+                ->body(__('Started :ago', ['ago' => Carbon::parse($inProgress)->diffForHumans()]))
                 ->warning()
                 ->send();
         }

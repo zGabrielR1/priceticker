@@ -2,11 +2,11 @@
     <div class="w-full max-w-xl">
         <x-filament::section>
             <x-slot name="heading">
-                API key &ldquo;{{ $keyName }}&rdquo; created
+                {{ __('API key “:name” created', ['name' => $keyName]) }}
             </x-slot>
 
             <div class="rounded-lg bg-warning-50 p-4 text-sm text-warning-700 dark:bg-warning-400/10 dark:text-warning-400">
-                <strong>Copy this token now.</strong> For security it is only shown once and cannot be retrieved again.
+                <strong>{{ __('Copy this token now.') }}</strong> {{ __('For security it is only shown once and cannot be retrieved again.') }}
             </div>
 
             <div
@@ -43,13 +43,13 @@
                     readonly
                     x-ref="token"
                     :value="token"
-                    class="fi-input block w-full rounded-lg border-none bg-white py-2 px-3 font-mono text-sm shadow-sm ring-1 ring-gray-950/10 dark:bg-white/5 dark:text-white dark:ring-white/20"
+                    class="fi-input block w-full rounded-lg border-none bg-white py-2 px-3 font-mono text-sm shadow-xs ring-1 ring-gray-950/10 dark:bg-white/5 dark:text-white dark:ring-white/20"
                 />
                 <x-filament::button
                     x-on:click="copy()"
                     icon="heroicon-m-clipboard-document"
                 >
-                    <span x-text="copied ? 'Copied' : 'Copy'">Copy</span>
+                    <span x-text="copied ? @js(__('Copied')) : @js(__('Copy'))">{{ __('Copy') }}</span>
                 </x-filament::button>
             </div>
 
@@ -59,7 +59,7 @@
                     color="gray"
                     :href="\App\Filament\Resources\ApiKeyResource::getUrl('index')"
                 >
-                    Done
+                    {{ __('Done') }}
                 </x-filament::button>
             </div>
         </x-filament::section>

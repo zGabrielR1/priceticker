@@ -6,6 +6,7 @@ use App\Models\Watch;
 use App\Services\Discovery\CatalogAdapter;
 use App\Services\Discovery\DealMatcher;
 use App\Services\Discovery\DiscoveryIngestor;
+use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -60,8 +61,8 @@ class DiscoveryController
         });
 
         $rows->each(function ($row) {
-            $row->observed_at = \Carbon\Carbon::parse($row->observed_at)->toIso8601String();
-            $row->expires_at = \Carbon\Carbon::parse($row->expires_at)->toIso8601String();
+            $row->observed_at = Carbon::parse($row->observed_at)->toIso8601String();
+            $row->expires_at = Carbon::parse($row->expires_at)->toIso8601String();
         });
 
         return response()->json(['data' => $rows, 'checked_at' => now()->toIso8601String()]);

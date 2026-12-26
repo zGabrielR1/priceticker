@@ -1,5 +1,8 @@
 <?php
 
+use App\Services\Discovery\CatalogAdapter;
+use Illuminate\Contracts\Console\Kernel;
+
 /**
  * Prove that every retailer snapshot captured by scripts/probe_discovery_sources.py
  * passes the real PHP CatalogAdapter normalization rules (path regex, traversal
@@ -16,9 +19,9 @@
 require __DIR__.'/../vendor/autoload.php';
 
 $app = require __DIR__.'/../bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$app->make(Kernel::class)->bootstrap();
 
-$adapter = new App\Services\Discovery\CatalogAdapter;
+$adapter = new CatalogAdapter;
 $probeDir = realpath(__DIR__.'/../source-probe');
 if (! $probeDir) {
     fwrite(STDERR, "Run scripts/probe_discovery_sources.py first — source-probe/ missing.\n");

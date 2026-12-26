@@ -1,15 +1,21 @@
 import { defineConfig } from 'vite'
 import laravel, { refreshPaths } from 'laravel-vite-plugin'
+import tailwindcss from '@tailwindcss/vite'
 import sassGlobImports from 'vite-plugin-sass-glob-import';
-import path from 'path';
 
 export default defineConfig({
+    // Tailwind runs as a Vite plugin. Do not search parent folders for a PostCSS config.
+    css: { postcss: {} },
     plugins: [
         sassGlobImports(),
+        tailwindcss(),
         laravel({
             input: [
+                'resources/css/filament/admin/theme.css',
                 'resources/scss/app.scss',
                 'resources/js/app.js',
+                'resources/css/site.css',
+                'resources/js/site.js',
             ],
             refresh: [
                 ...refreshPaths,
@@ -22,13 +28,4 @@ export default defineConfig({
             ],
         }),
     ],
-    server: {
-        host: 'price-buddy.lndo.site',
-        port: 3000,
-        hmr: {
-            host: 'price-buddy.lndo.site',
-            protocol: 'ws',
-            port: 3000
-        }
-    },
 })

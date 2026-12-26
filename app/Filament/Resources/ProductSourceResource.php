@@ -5,62 +5,79 @@ namespace App\Filament\Resources;
 use App\Enums\Icons;
 use App\Enums\ProductSourceStatus;
 use App\Enums\ProductSourceType;
+use App\Filament\Actions\RowActionMenu;
 use App\Filament\Concerns\HasScraperTrait;
-use App\Filament\Resources\ProductSourceResource\Pages;
+use App\Filament\Resources\ProductSourceResource\Pages\CreateProductSource;
+use App\Filament\Resources\ProductSourceResource\Pages\EditProductSource;
+use App\Filament\Resources\ProductSourceResource\Pages\ListProductSources;
+use App\Filament\Resources\ProductSourceResource\Pages\SearchProductSource;
+use App\Filament\Traits\HasTranslatedLabels;
 use App\Models\ProductSource;
 use App\Rules\ContainsSearchTermPlaceholder;
-use Filament\Forms;
-use Filament\Forms\Form;
-use Filament\Forms\Get;
+use Filament\Actions\Action;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontWeight;
-use Filament\Tables;
-use Filament\Tables\Columns\Layout\Split;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
 class ProductSourceResource extends Resource
 {
-    use HasScraperTrait;
+    use HasScraperTrait, HasTranslatedLabels;
 
     protected static ?string $model = ProductSource::class;
 
-    protected static ?string $navigationLabel = 'Source';
+    protected static ?string $navigationLabel = 'Product sources';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Scraping';
 
     protected static ?int $navigationSort = 60;
 
-    protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-rectangle-stack';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form
-            ->schema([
-                Forms\Components\Section::make('Basics')->schema([
-                    Forms\Components\TextInput::make('name')
+        return $schema
+            ->components([
+                Section::make(__('Basics'))->schema([
+                    TextInput::make('name')
                         ->required()
-                        ->hintIcon(Icons::Help->value, 'The name of the source, e.g. Deals-r-us, Amazon, etc.')
+                        ->hintIcon(Icons::Help->value, __('The name of the source, e.g. Deals-r-us, Amazon, etc.'))
                         ->maxLength(255),
-                    Forms\Components\TextInput::make('search_url')
+                    TextInput::make('search_url')
                         ->required()
                         ->rules([new ContainsSearchTermPlaceholder])
-                        ->hintIcon(Icons::Help->value, 'The URL to search for products, substitute :search_term for the search term'),
-                    Forms\Components\Select::make('type')
+                        ->hintIcon(Icons::Help->value, __('The URL to search for products, substitute :search_term for the search term')),
+                    Select::make('type')
                         ->options(ProductSourceType::class)
-                        ->hintIcon(Icons::Help->value, 'A deals site aggregates products from multiple sites, an online store sells products')
+                        ->hintIcon(Icons::Help->value, __('A deals site aggregates products from multiple sites, an online store sells products'))
                         ->required()
                         ->live(),
-                    Forms\Components\Select::make('store_id')
-                        ->label('Associated Store')
+                    Select::make('store_id')
+                        ->label(__('Associated Store'))
                         ->relationship('store', 'name')
-                        ->visible(fn (Get $get) => $get('type') === ProductSourceType::OnlineStore->value)
-                        ->hintIcon(Icons::Help->value, 'Link to existing store for scraping product pages'),
-                    Forms\Components\Select::make('status')
+                        ->visible(fn (Get $get) => $get->enum('type', ProductSourceType::class, true) === ProductSourceType::OnlineStore)
+                        ->hintIcon(Icons::Help->value, __('Link to existing store for scraping product pages')),
+                    Select::make('status')
                         ->required()
                         ->options(ProductSourceStatus::class)
                         ->default(ProductSourceStatus::Active),
-                    Forms\Components\Select::make('weight')
-                        ->label('Priority order')
-                        ->hintIcon(Icons::Help->value, 'The lower the number, the higher priority')
+                    Select::make('weight')
+                        ->label(__('Priority order'))
+                        ->hintIcon(Icons::Help->value, __('The lower the number, the higher priority'))
                         ->default(0)
                         ->options(collect(range(-50, 50))->mapWithKeys(fn ($value) => [strval($value) => strval($value)])->all()),
 
@@ -68,32 +85,31 @@ class ProductSourceResource extends Resource
                     ->description(__('A product source is a website that you can use to search for products'))
                     ->live(),
 
-                Forms\Components\Group::make([
-                    Forms\Components\Section::make('Search result item strategy')->schema([
-                        Forms\Components\Group::make(self::makeStrategyInput('list_container'))->columns(2),
-                    ])->description('Wrapper for a single search result'),
-                    Forms\Components\Section::make('Product title')->schema([
-                        Forms\Components\Group::make(self::makeStrategyInput('product_title'))->columns(2),
-                    ])->description('Title within the search result item'),
-                    Forms\Components\Section::make('Product url')->schema([
-                        Forms\Components\Group::make(self::makeStrategyInput('product_url'))->columns(2),
-                        Forms\Components\Toggle::make('product_url.url_decode')
-                            ->label('Decode URL')
+                Group::make([
+                    Section::make(__('Search result item strategy'))->schema([
+                        Group::make(self::makeStrategyInput('list_container'))->columns(2),
+                    ])->description(__('Wrapper for a single search result')),
+                    Section::make(__('Product title'))->schema([
+                        Group::make(self::makeStrategyInput('product_title'))->columns(2),
+                    ])->description(__('Title within the search result item')),
+                    Section::make(__('Product url'))->schema([
+                        Group::make(self::makeStrategyInput('product_url'))->columns(2),
+                        Toggle::make('product_url.url_decode')
+                            ->label(__('Decode URL'))
                             ->columns(2)
-                            ->hintIcon(Icons::Help->value, 'Useful if the url is extracted url parameters')
+                            ->hintIcon(Icons::Help->value, __('Useful if the url is extracted url parameters'))
                             ->default(false),
-                    ])->description('Product URL within the search result item'),
+                    ])->description(__('Product URL within the search result item')),
                 ])
                     ->columnSpanFull()
-                    ->label('Extraction strategy')
                     ->statePath('extraction_strategy'),
 
                 self::getScraperSettings(),
 
-                Forms\Components\Section::make('Notes')->schema([
-                    Forms\Components\RichEditor::make('notes')
+                Section::make(__('Notes'))->schema([
+                    RichEditor::make('notes')
                         ->hiddenLabel(true),
-                ])->description('Additional notes regarding this source and how to scrape its content'),
+                ])->description(__('Additional notes regarding this source and how to scrape its content')),
             ]);
     }
 
@@ -101,43 +117,48 @@ class ProductSourceResource extends Resource
     {
         return $table
             ->columns([
-                Split::make([
-                    Tables\Columns\TextColumn::make('name')
-                        ->searchable()
-                        ->weight(FontWeight::Bold)
-                        ->description(fn (ProductSource $record) => $record->type_label)
-                        ->sortable(),
-                    Tables\Columns\TextColumn::make('store.name')
-                        ->grow(false)
-                        ->extraAttributes(['class' => 'min-w-36 md:flex md:justify-start pr-4'])
-                        ->sortable(),
-                    Tables\Columns\TextColumn::make('status')
-                        ->grow(false)
-                        ->badge()
-                        ->searchable(),
-                    Tables\Columns\TextColumn::make('user.name')
-                        ->grow(false)
-                        ->sortable(),
-                ])->from('sm'),
+                TextColumn::make('name')
+                    ->wrap()
+                    ->label(__('Name'))
+                    ->searchable()
+                    ->weight(FontWeight::SemiBold)
+                    ->description(fn (ProductSource $record) => $record->type_label)
+                    ->sortable(),
+                TextColumn::make('store.name')
+                    ->label(__('Store'))
+                    ->sortable()
+                    ->visibleFrom('md'),
+                TextColumn::make('status')
+                    ->label(__('Status'))
+                    ->badge()
+                    ->searchable(),
+                TextColumn::make('user.name')
+                    ->label(__('Owner'))
+                    ->color('gray')
+                    ->sortable()
+                    ->visibleFrom('lg'),
             ])
             ->recordUrl(fn (ProductSource $record): string => self::getUrl('search', ['record' => $record]))
             ->defaultSort('name')
             ->filters([
-                Tables\Filters\SelectFilter::make('status')
+                SelectFilter::make('status')
                     ->options(ProductSourceStatus::class),
-                Tables\Filters\SelectFilter::make('type')
+                SelectFilter::make('type')
                     ->options(ProductSourceType::class),
             ])
-            ->actions([
-                Tables\Actions\Action::make('search')
-                    ->label('Search')
-                    ->icon('heroicon-o-magnifying-glass')
-                    ->url(fn (ProductSource $record): string => self::getUrl('search', ['record' => $record])),
-                Tables\Actions\EditAction::make(),
+            ->recordActions([
+                RowActionMenu::make([
+                    Action::make('search')
+                        ->label(__('Search'))
+                        ->icon('heroicon-o-magnifying-glass')
+                        ->url(fn (ProductSource $record): string => self::getUrl('search', ['record' => $record])),
+                    EditAction::make(),
+                    DeleteAction::make(),
+                ]),
             ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
                 ]),
             ])
             ->modifyQueryUsing(function (Builder $query) {
@@ -155,10 +176,10 @@ class ProductSourceResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => Pages\ListProductSources::route('/'),
-            'create' => Pages\CreateProductSource::route('/create'),
-            'edit' => Pages\EditProductSource::route('/{record}/edit'),
-            'search' => Pages\SearchProductSource::route('/{record}/search/{search?}'),
+            'index' => ListProductSources::route('/'),
+            'create' => CreateProductSource::route('/create'),
+            'edit' => EditProductSource::route('/{record}/edit'),
+            'search' => SearchProductSource::route('/{record}/search/{search?}'),
         ];
     }
 }

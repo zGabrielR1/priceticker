@@ -3,9 +3,11 @@
 /** Local-only live evaluation. Never connects to the configured application database. */
 require __DIR__.'/../vendor/autoload.php';
 $app = require __DIR__.'/../bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$app->make(Kernel::class)->bootstrap();
 
 use App\Models\User;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -46,7 +48,7 @@ try {
     $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
     $report = ['observed_at' => now()->toIso8601String(), 'mode' => 'live retailer; local evaluation account', 'checks' => []];
     foreach (['deals', 'alerts', 'discovery/sources'] as $endpoint) {
-        $request = Illuminate\Http\Request::create('/api/v1/'.$endpoint, 'GET', [], [], [], [
+        $request = Request::create('/api/v1/'.$endpoint, 'GET', [], [], [], [
             'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token->plainTextToken,
         ]);
         $response = $kernel->handle($request);

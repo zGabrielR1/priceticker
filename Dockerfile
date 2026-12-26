@@ -26,11 +26,12 @@ RUN npm ci --no-audit --no-fund
 
 COPY resources ./resources
 COPY public ./public
-COPY vite.config.js postcss.config.js tailwind.config.js ./
+COPY app ./app
+COPY vite.config.js ./
 RUN npm run build
 
 
-FROM php:8.4.27-apache-bookworm
+FROM php:8.5.14-apache-bookworm
 
 ARG APP_VERSION=production
 

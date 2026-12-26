@@ -8,16 +8,20 @@ use App\Filament\Resources\ProductResource\Widgets\CreateViaSearchForm;
 use App\Filament\Resources\ProductResource\Widgets\CreateViaSearchTable;
 use App\Jobs\CacheSearchResults;
 use App\Models\Product;
+use App\Models\Store;
 use App\Models\UrlResearch;
 use App\Models\User;
 use App\Services\Helpers\IntegrationHelper;
+use App\Services\ScrapeUrl;
 use App\Services\SearchService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Once;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use ReflectionMethod;
 use Tests\TestCase;
 
 class SearchResearchTest extends TestCase
@@ -105,9 +109,47 @@ class SearchResearchTest extends TestCase
         Livewire::test(CreateViaSearchTable::class, ['searchQuery' => 'air+pods'])
             ->callTableBulkAction(AddSearchResultUrlBulkAction::class, $actionableResults);
 
-        $product = Product::query()->where('title', 'air+pods')->first();
+        // The product takes the cleaned title of the first selected result, not the search query.
+        $selectedTitles = $actionableResults
+            ->map(fn (UrlResearch $result): ?string => ScrapeUrl::preSaveCleanTitle($result->getAttribute('title'), $result->store?->name))
+            ->all();
+
+        $product = Product::query()->latest('id')->first();
+        $this->assertNotSame('air+pods', $product->title);
+        $this->assertContains($product->title, $selectedTitles);
         $this->assertStringEndsWith('.jpg', $product->image);
         $this->assertSame(35.0, $product->current_price);
+    }
+
+    public function test_new_product_title_falls_back_to_the_search_query()
+    {
+        $result = new UrlResearch(['title' => '   ']);
+
+        $this->assertSame('air+pods', AddSearchResultUrlBulkAction::productTitle(new Collection([$result]), 'air+pods'));
+        $this->assertSame('air+pods', AddSearchResultUrlBulkAction::productTitle(new Collection, 'air+pods'));
+        // CreateProductAction refuses "0" as a title.
+        $this->assertSame('air+pods', AddSearchResultUrlBulkAction::productTitle(new Collection([new UrlResearch(['title' => '0'])]), 'air+pods'));
+    }
+
+    public function test_new_product_title_is_decoded_only_once()
+    {
+        $result = new UrlResearch(['title' => 'HTML &amp;amp; CSS book']);
+
+        // The title setter of the product decodes it once.
+        $this->assertSame('HTML &amp;amp; CSS book', AddSearchResultUrlBulkAction::productTitle(new Collection([$result]), 'html'));
+    }
+
+    public function test_results_table_escapes_the_store_name(): void
+    {
+        $this->getSearchService()->build($this->searchTerm);
+
+        /** @var UrlResearch $result */
+        $result = UrlResearch::query()->whereNotNull('price')->firstOrFail();
+        $result->update(['store_id' => Store::factory()->create(['name' => '<img src=x onerror=alert(2)>'])->id]);
+
+        Livewire::test(CreateViaSearchTable::class, ['searchQuery' => $this->searchTerm])
+            ->assertDontSee('<img src=x onerror=alert(2)>', false)
+            ->assertSee('&lt;img src=x onerror=alert(2)&gt;', false);
     }
 
     public function test_create_component_only_visible_if_enabled()
@@ -295,7 +337,7 @@ class SearchResearchTest extends TestCase
      */
     protected function markSearchComplete(SearchService $service): void
     {
-        (new \ReflectionMethod(SearchService::class, 'setIsComplete'))->invoke($service, true);
+        (new ReflectionMethod(SearchService::class, 'setIsComplete'))->invoke($service, true);
     }
 
     protected function getFixture(string $path): string

@@ -68,7 +68,7 @@ Schema.org parsing (`SchemaOrgService`) looks for `@type: Product` in JSON-LD an
 'price' => ['type' => 'regex', 'value' => '~>\$(\d+(\.\d{2})?)<~']
 
 // Amazon high-res image
-'image' => ['type' => 'regex', 'value' => '~"hiRes":"(.+?)"~']
+'image' => ['type' => 'regex', 'value' => '~"(?:large|hiRes)":"(https://[^"]+)"~']
 ```
 
 ## Availability Match Configs
@@ -107,7 +107,14 @@ Schema.org typically returns full URLs like `https://schema.org/InStock`. The ma
 
 ## Prepend/Append for Partial URLs
 
-When images use relative paths:
+The scraper resolves a relative image path (`/img/a.jpg`, `img/a.jpg`, `../a.jpg`) against the
+page URL when `prepend` is blank, so most stores need no `prepend`. It keeps a protocol-relative
+path (`//cdn.example.com/a.jpg`) unchanged. Set `prepend` only when the image needs a base
+other than the page URL.
+
+With `prepend`, the scraper does not resolve the path. It joins `prepend` and the scraped value
+with no separator. The example below suits root-relative paths such as `/img/a.jpg`. For a
+path-relative value such as `img/a.jpg`, end `prepend` with a slash (`https://example.com/`).
 ```php
 'image' => [
     'type' => 'selector',

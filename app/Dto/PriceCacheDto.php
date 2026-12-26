@@ -2,6 +2,7 @@
 
 namespace App\Dto;
 
+use App\Enums\CheckFailureReason;
 use App\Enums\StockStatus;
 use App\Enums\Trend;
 use App\Models\Price;
@@ -43,6 +44,30 @@ class PriceCacheDto
 
     private StockStatus $stockStatus;
 
+    private ?string $variant;
+
+    /** When the listing was last checked. Null when no check has been recorded. */
+    private ?Carbon $lastCheckDate;
+
+    /** Whether the last check failed. Null when no check has been recorded. */
+    private ?bool $checkFailed;
+
+    /** Why the last check failed, when the reason is known. */
+    private ?CheckFailureReason $checkReason;
+
+    /** A recorded check before this time is overdue. Null when checks are not scheduled. */
+    private ?Carbon $checkOverdueBefore = null;
+
+    /** @var array{page: float, tax: float, shipping: float, shipping_not_counted?: bool}|null */
+    private ?array $priceBreakdown;
+
+    /**
+     * Set when the price was converted from the store's currency into the default one.
+     *
+     * @var array{price: float, unit_price: float, currency: string, locale: string, rate: ?float}|null
+     */
+    private ?array $original;
+
     public function __construct(
         float $price,
         ?int $storeId = null,
@@ -58,7 +83,16 @@ class PriceCacheDto
         float $priceFactor = 1,
         ?string $unitOfMeasure = self::DEFAULT_UNIT_OF_MEASURE,
         StockStatus|string|null $availability = null,
+        ?string $variant = null,
+        ?array $priceBreakdown = null,
+        ?array $original = null,
+        ?string $lastChecked = null,
+        ?bool $checkFailed = null,
+        CheckFailureReason|string|null $checkReason = null,
     ) {
+        $this->lastCheckDate = $lastChecked ? Carbon::parse($lastChecked) : null;
+        $this->checkFailed = $checkFailed;
+        $this->checkReason = is_string($checkReason) ? CheckFailureReason::tryFrom($checkReason) : $checkReason;
         $this->storeId = $storeId;
         $this->storeName = $storeName;
         $this->urlId = $urlId;
@@ -75,6 +109,17 @@ class PriceCacheDto
         $this->stockStatus = $availability instanceof StockStatus
             ? $availability
             : StockStatus::fromScrapedValue($availability);
+        $this->original = $original;
+        $this->priceBreakdown = $priceBreakdown;
+        $this->variant = $variant;
+    }
+
+    /**
+     * The variant this URL tracks, eg "Small", or null for the page as a whole.
+     */
+    public function getVariant(): ?string
+    {
+        return $this->variant;
     }
 
     // Getters
@@ -118,6 +163,34 @@ class PriceCacheDto
         return Trend::getText($this->getTrend());
     }
 
+    public function getLocale(): string
+    {
+        return $this->locale;
+    }
+
+    public function getCurrency(): string
+    {
+        return $this->currency;
+    }
+
+    /**
+     * The one currency that a verdict for these listings uses, or null when
+     * there is none. A verdict compares the listings you can buy, so this is
+     * the currency of the in-stock listings, or of all listings when none is
+     * in stock. Listings in two currencies give null.
+     *
+     * @param  Collection<int, self>  $prices
+     */
+    public static function verdictCurrency(Collection $prices): ?string
+    {
+        $inStock = $prices->reject(fn (self $price): bool => $price->isUnavailable());
+        $currencies = ($inStock->isNotEmpty() ? $inStock : $prices)
+            ->map(fn (self $price): string => $price->getCurrency())
+            ->unique();
+
+        return $currencies->count() === 1 ? $currencies->first() : null;
+    }
+
     public function getPrice(): float
     {
         return $this->price;
@@ -156,6 +229,42 @@ class PriceCacheDto
     public function hasPriceFactor(): bool
     {
         return $this->getPriceFactor() > 1;
+    }
+
+    /**
+     * "€324.80 + €10.92 tax + €7.65 shipping", or null when the price is the page price.
+     * With a price factor the shown price is per unit, so the breakdown ends with the
+     * pack price it adds up to: "€30.00 + €6.00 shipping = €36.00 for 3 tablets".
+     */
+    public function getPriceBreakdownText(): ?string
+    {
+        if ($this->priceBreakdown === null) {
+            return null;
+        }
+
+        $page = (float) ($this->priceBreakdown['page'] ?? 0);
+        $tax = (float) ($this->priceBreakdown['tax'] ?? 0);
+        $shipping = (float) ($this->priceBreakdown['shipping'] ?? 0);
+
+        // The breakdown is in the store's currency, also when the price was converted.
+        $locale = $this->original['locale'] ?? $this->locale;
+        $currency = $this->original['currency'] ?? $this->currency;
+
+        $text = AdjustedPriceDto::describeParts($page, $tax, $shipping, $locale, $currency);
+
+        if ($this->hasPriceFactor()) {
+            $text .= ' = '.__(':price for :count :units', [
+                'price' => CurrencyHelper::toString($page + $tax + $shipping, locale: $locale, iso: $currency),
+                'count' => (float) $this->getPriceFactor(),
+                'units' => $this->getUnitOfMeasurePlural(),
+            ]);
+        }
+
+        if ($this->priceBreakdown['shipping_not_counted'] ?? false) {
+            $text .= ' · '.__('shipping not counted');
+        }
+
+        return $text;
     }
 
     public function hasPriceHistory(): bool
@@ -199,8 +308,54 @@ class PriceCacheDto
         return $this->lastScrapeDate?->diffInHours(now());
     }
 
+    /**
+     * When the listing was last checked. Listings without a recorded check
+     * use the date of the newest price.
+     */
+    public function getLastCheckDate(): ?Carbon
+    {
+        return $this->lastCheckDate ?? $this->lastScrapeDate;
+    }
+
+    /**
+     * Set the time before which a recorded check is overdue. The product sets
+     * it from its check schedule.
+     */
+    public function setCheckOverdueBefore(?Carbon $before): self
+    {
+        $this->checkOverdueBefore = $before;
+
+        return $this;
+    }
+
+    /**
+     * Whether the listing missed a whole scheduled check, for example because
+     * the scheduler stopped. Only a recorded check counts: a listing without
+     * one has no reliable check time.
+     */
+    public function isOverdue(): bool
+    {
+        return $this->checkOverdueBefore !== null
+            && $this->lastCheckDate !== null
+            && $this->lastCheckDate->lessThan($this->checkOverdueBefore);
+    }
+
+    /**
+     * Why the last check failed. Null when it did not fail or the reason is unknown.
+     */
+    public function getCheckFailureReason(): ?CheckFailureReason
+    {
+        return $this->checkFailed ? $this->checkReason : null;
+    }
+
     public function isLastScrapeSuccessful(): bool
     {
+        // A recorded check result is the answer.
+        if ($this->checkFailed !== null) {
+            return ! $this->checkFailed;
+        }
+
+        // Listings without a recorded check use the age of the newest price.
         // Out-of-stock URLs don't get fresh Price rows by design (`Url::updatePrice`
         // doesn't insert when the scrape returns no price), so the price-history
         // timestamp will lag arbitrarily far behind reality. Treat them as fresh
@@ -240,6 +395,62 @@ class PriceCacheDto
         return $this->stockStatus->getIcon();
     }
 
+    /**
+     * Whether the price was converted from another currency.
+     */
+    public function isConverted(): bool
+    {
+        return $this->original !== null;
+    }
+
+    public function getOriginalCurrency(): ?string
+    {
+        return $this->original['currency'] ?? null;
+    }
+
+    public function getExchangeRate(): ?float
+    {
+        return $this->original['rate'] ?? null;
+    }
+
+    public function getOriginalPriceFormatted(): ?string
+    {
+        return $this->original === null ? null : CurrencyHelper::toString(
+            $this->original['price'],
+            locale: $this->original['locale'],
+            iso: $this->original['currency']
+        );
+    }
+
+    public function getOriginalUnitPriceFormatted(): ?string
+    {
+        return $this->original === null ? null : CurrencyHelper::toString(
+            $this->original['unit_price'],
+            locale: $this->original['locale'],
+            iso: $this->original['currency']
+        );
+    }
+
+    /**
+     * How the price was converted, e.g. "Converted from USD at 1 USD = 1.4258 CAD".
+     */
+    public function getConversionDescription(): ?string
+    {
+        if ($this->original === null) {
+            return null;
+        }
+
+        $rate = $this->getExchangeRate();
+
+        return $rate === null
+            ? __('Converted from :currency', ['currency' => $this->original['currency']])
+            : __('Converted from :from at 1 :from = :rate :to', [
+                'from' => $this->original['currency'],
+                'rate' => rtrim(rtrim(number_format($rate, 6, '.', ''), '0'), '.'),
+                'to' => $this->currency,
+            ]);
+    }
+
     public function matchesNotification(Product $product): bool
     {
         if ($this->isUnavailable()) {
@@ -268,12 +479,24 @@ class PriceCacheDto
             $data['price_factor'] ?? 1,
             $data['unit_of_measure'] ?? null,
             $data['availability'] ?? null,
+            $data['variant'] ?? null,
+            $data['price_breakdown'] ?? null,
+            isset($data['original_currency']) ? [
+                'price' => (float) ($data['original_price'] ?? 0),
+                'unit_price' => (float) ($data['original_unit_price'] ?? $data['original_price'] ?? 0),
+                'currency' => (string) $data['original_currency'],
+                'locale' => (string) ($data['original_locale'] ?? CurrencyHelper::getLocale()),
+                'rate' => isset($data['exchange_rate']) ? (float) $data['exchange_rate'] : null,
+            ] : null,
+            $data['last_checked'] ?? null,
+            isset($data['check_failed']) ? (bool) $data['check_failed'] : null,
+            $data['check_reason'] ?? null,
         );
     }
 
     public function toArray(): array
     {
-        return [
+        $data = [
             'store_id' => $this->getStoreId(),
             'store_name' => $this->getStoreName(),
             'url_id' => $this->getUrlId(),
@@ -289,12 +512,32 @@ class PriceCacheDto
             'price_factor' => $this->getPriceFactor(),
             'history' => $this->getHistory(),
             'last_scrape' => $this->getLastScrapeDate(),
+            'last_checked' => $this->lastCheckDate?->toDateTimeString(),
+            'check_failed' => $this->checkFailed,
+            'check_reason' => $this->checkReason?->value,
             'hours_since_last_scrape' => $this->getHoursSinceLastScrape(),
             'successful_last_scrape' => $this->isLastScrapeSuccessful(),
             'locale' => $this->locale,
             'currency' => $this->currency,
             'unit_of_measure' => $this->getUnitOfMeasure(),
             'availability' => $this->stockStatus === StockStatus::InStock ? null : $this->stockStatus->value,
+            'variant' => $this->getVariant(),
+            'price_breakdown' => $this->priceBreakdown,
         ];
+
+        // Only converted prices carry the original, so unconverted output is unchanged.
+        if ($this->original !== null) {
+            $data += [
+                'original_price' => $this->original['price'],
+                'original_price_formatted' => $this->getOriginalPriceFormatted(),
+                'original_unit_price' => $this->original['unit_price'],
+                'original_unit_price_formatted' => $this->getOriginalUnitPriceFormatted(),
+                'original_currency' => $this->original['currency'],
+                'original_locale' => $this->original['locale'],
+                'exchange_rate' => $this->original['rate'],
+            ];
+        }
+
+        return $data;
     }
 }

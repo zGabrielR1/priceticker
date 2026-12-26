@@ -8,13 +8,13 @@ use Illuminate\Http\Request;
 
 class DealFeed extends Page
 {
-    protected static ?string $navigationIcon = 'heroicon-o-sparkles';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-sparkles';
 
     protected static ?string $title = 'Your price feed';
 
     protected static ?int $navigationSort = 1;
 
-    protected static string $view = 'filament.pages.deal-feed';
+    protected string $view = 'filament.pages.deal-feed';
 
     public function getViewData(): array
     {

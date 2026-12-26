@@ -1,4 +1,4 @@
-# <img src="public/images/logo-full.svg" width="250" height="auto" alt="PriceBuddy">
+# <img src="public/images/icon-256.png" width="40" height="40" alt=""> PriceBuddy
 
 **Track prices from the stores you actually use. Run it yourself. Keep the data. Know when a deal is real.**
 
@@ -6,11 +6,11 @@
 
 PriceBuddy is an open source, self-hostable price tracker for people who would rather watch products than browser tabs. Paste in a product URL, let PriceBuddy check it on a schedule, and get notified when the price or availability moves in your favour.
 
-It works across different stores, keeps price history, compares listings, handles stock status, and can use your own AI provider when a page is awkward to scrape. The web app is the main control room; the browser extension brings it to the product page you are already on, and the API and CLI make it scriptable.
+It works across different stores, keeps price history, compares listings, handles stock status, and can use your own AI provider when a page is awkward to scrape. The web app is the main control room; the browser extension brings it to the product page you are already on, and the API and CLI make it scriptable, and Home Assistant puts your deals on your dashboard.
 
-[Read the docs](https://pricebuddy.jez.me?ref=pb-gh) · [Install with Docker](#installation) · [Explore features](#features) · [CLI](https://github.com/jez500/pricebuddy-cli) · [Browser extension](https://chromewebstore.google.com/detail/pricebuddy-companion/khmeibbaaegidkjlkbckgnhfgpgfgnoe)
+[Read the docs](https://pricebuddy.jez.me?ref=pb-gh) · [Install with Docker](#installation) · [Explore features](#features) · [CLI](https://github.com/jez500/pricebuddy-cli) · [Browser extension](https://chromewebstore.google.com/detail/pricebuddy-companion/khmeibbaaegidkjlkbckgnhfgpgfgnoe) · [Home Assistant](https://github.com/jez500/pricebuddy-homeassistant)
 
-![Dashboard](docs/docs/.vuepress/public/screenshots/dashboard.png)
+![Dashboard](docs/docs/.vuepress/public/screenshots/product.png)
 
 ## Why PriceBuddy?
 
@@ -22,7 +22,7 @@ Use it for everyday shopping, household wishlists, hobby gear, computer parts, b
 
 ### Track almost any store
 
-Paste a product URL and PriceBuddy will try to read the product title, image, price and availability. Many stores work straight away. For trickier sites, you can tune the scrape strategy without changing code.
+Paste a product URL and PriceBuddy will try to read the product title, image, price and availability. Many stores work straight away. For trickier sites, you can tune the scrape strategy without changing code. For sites that block scrapers, an admin can connect a scraper provider such as ScrapingBee, ZenRows or your own proxy.
 
 ### Compare listings across retailers
 
@@ -44,6 +44,10 @@ A cheap listing is useless if it is out of stock. PriceBuddy tracks in stock, pr
 
 PriceBuddy can calculate price per unit, so a 10-pack and a 3-pack can be compared fairly.
 
+### Compare what you would really pay
+
+Stores can add your tax and their shipping to the price on the page, so a store abroad or one with a delivery fee is compared at its checkout price. Shipping can be a flat fee, free from an amount, or read from the page.
+
 ### Use AI only when it helps
 
 Bring your own OpenAI, Anthropic, Gemini or local Ollama provider. PriceBuddy can use AI to recover missing data from a page or help repair scraping rules. It is optional and off by default.
@@ -55,6 +59,10 @@ Connect a [SearXNG](https://github.com/searxng/searxng) instance and search for 
 ### Track from the page you are on
 
 The [PriceBuddy Companion](https://chromewebstore.google.com/detail/pricebuddy-companion/khmeibbaaegidkjlkbckgnhfgpgfgnoe) browser extension adds a panel to any product page so you can start tracking it, see how the price compares to the other stores you track, and fix a store's scrape strategy in place.
+
+### See your deals in Home Assistant
+
+The [Home Assistant integration](https://github.com/jez500/pricebuddy-homeassistant) turns your products into sensors, adds deal and product dashboard cards, and fires events when a price drops, so you can build automations on them.
 
 ### Organise a shared watchlist
 
@@ -72,12 +80,13 @@ PriceBuddy is designed to be useful from more than the web UI. The tool ecosyste
 | --- | --- |
 | [PriceBuddy CLI](https://github.com/jez500/pricebuddy-cli) | Command-line access for humans and agents. Sync a local mirror, search products, inspect price history, run deal/drop reports, call the REST API, and expose PriceBuddy through MCP. |
 | [PriceBuddy Companion](https://chromewebstore.google.com/detail/pricebuddy-companion/khmeibbaaegidkjlkbckgnhfgpgfgnoe) | Chrome/Edge extension. Track a product from the page you are on, see its price insights against other stores, and tune a store's scrape strategy without leaving the site. [Source](https://github.com/jez500/pricebuddy-browser-extensions) · [Docs](https://pricebuddy.jez.me/browser-extension.html) |
+| [PriceBuddy for Home Assistant](https://github.com/jez500/pricebuddy-homeassistant) | Home Assistant integration. Your products become sensors, two dashboard cards show your deals, and price drops fire events for automations. [Docs](https://pricebuddy.jez.me/home-assistant.html) |
 
 ## Screenshots
 
-| Product overview | Price history |
+| Dashboard | Product insights |
 | --- | --- |
-| ![Product](docs/docs/.vuepress/public/screenshots/product.png) | ![History](docs/docs/.vuepress/public/screenshots/history.png) |
+| ![Product](docs/docs/.vuepress/public/screenshots/dashboard.png) | ![History](docs/docs/.vuepress/public/screenshots/history.png) |
 
 ## Installation
 
@@ -92,15 +101,15 @@ docker compose up -d
 
 With the defaults, the app runs at `http://localhost:8080`.
 
-Default login:
+Sign in as `admin@example.com`. The first start prints a random password in the log:
 
-```text
-admin@example.com / admin
+```shell
+docker compose logs app | grep "Creating new user"
 ```
 
 Change that password immediately.
 
-See the [installation guide](https://pricebuddy.jez.me/installation.html) for the full setup and configuration options.
+See the [installation guide](https://pricebuddy.jez.me/installation.html) for the full setup and configuration options, and for other ways to deploy, such as a one-click deploy on Railway.
 
 > Docker is the recommended install path. If you want to run it another way, `docker/php.dockerfile` and `docker-compose.yml` are the best references for the required services and PHP extensions.
 
@@ -145,7 +154,7 @@ lando restart
 
 Use `envs/.env.example-dev`, not `envs/.env.example`. The plain example has no database settings, so Laravel connects to `127.0.0.1` instead of the Lando `database` service. Lando loads `.env` only when it starts, so restart after you change it.
 
-Coding standards, static analysis and tests are handled with Pint, PHPStan and Pest/PHPUnit. See the [development docs](https://pricebuddy.jez.me/advanced.html) for the full setup.
+Coding standards and static analysis are handled with [pun](https://punphp.com/docs), and tests with Pest/PHPUnit. Run `lando pun check` before you commit, and `lando pun check --fix` to fix formatting and lint errors. See the [development docs](https://pricebuddy.jez.me/development.html) for the full setup, including how to build the Docker images.
 
 ## Supporting development
 
@@ -153,7 +162,7 @@ See [supporting the project](https://pricebuddy.jez.me/support-project.html) for
 
 ## License
 
-See [LICENSE.md](LICENSE.md).
+PriceBuddy is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
 
 ## Contributors
 

@@ -5,32 +5,41 @@ namespace App\Filament\Resources;
 use App\Enums\Icons;
 use App\Enums\NotificationMethods;
 use App\Enums\Role;
-use App\Filament\Resources\UserResource\Pages;
+use App\Filament\Actions\RowActionMenu;
+use App\Filament\Resources\UserResource\Pages\CreateUser;
+use App\Filament\Resources\UserResource\Pages\EditUser;
+use App\Filament\Resources\UserResource\Pages\ListUsers;
 use App\Filament\Traits\FormHelperTrait;
+use App\Filament\Traits\HasTranslatedLabels;
 use App\Models\User;
 use App\Providers\Filament\AdminPanelProvider;
-use Filament\Forms;
-use Filament\Forms\Components\Section;
+use App\Rules\PublicHttpUrl;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Form;
+use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontWeight;
-use Filament\Tables;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\HtmlString;
 
 class UserResource extends Resource
 {
-    use FormHelperTrait;
+    use FormHelperTrait, HasTranslatedLabels;
 
     protected static ?string $model = User::class;
 
-    protected static ?string $navigationGroup = 'System';
+    protected static string|\UnitEnum|null $navigationGroup = 'System';
 
     protected static ?int $navigationSort = 110;
 
-    protected static ?string $navigationIcon = 'heroicon-o-users';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-users';
 
     /**
      * Allow any authenticated user to reach the resource's routes so a non-admin
@@ -60,30 +69,30 @@ class UserResource extends Resource
         return static::canViewAny();
     }
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form
-            ->schema([
-                Section::make('Account')
-                    ->description('Manage account details.')
+        return $schema
+            ->components([
+                Section::make(__('Account'))
+                    ->description(__('Manage account details.'))
                     ->columns(2)
                     ->schema([
-                        Forms\Components\TextInput::make('name')
-                            ->label('Name')
+                        TextInput::make('name')
+                            ->label(__('Name'))
                             ->required(),
-                        Forms\Components\TextInput::make('email')
-                            ->label('Email')
+                        TextInput::make('email')
+                            ->label(__('Email'))
                             ->email()
                             ->unique(ignoreRecord: true)
                             ->required(),
-                        Forms\Components\TextInput::make('password')
-                            ->label('Password')
+                        TextInput::make('password')
+                            ->label(__('Password'))
                             ->password()
                             ->dehydrateStateUsing(fn ($state) => Hash::make($state))
                             ->dehydrated(fn ($state) => filled($state))
                             ->required(fn (string $context): bool => $context === 'create'),
                         Select::make('role')
-                            ->label('Role')
+                            ->label(__('Role'))
                             ->options(Role::class)
                             ->default(Role::User)
                             ->required()
@@ -97,6 +106,7 @@ class UserResource extends Resource
                 self::getTelegramSettings(),
                 self::getDiscordSettings(),
                 self::getNtfySettings(),
+                self::getWhatsappSettings(),
             ]);
     }
 
@@ -104,24 +114,37 @@ class UserResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\Layout\Split::make([
-                    Tables\Columns\TextColumn::make('name')
-                        ->weight(FontWeight::Bold)
-                        ->searchable(),
-                    Tables\Columns\TextColumn::make('email')
-                        ->searchable(),
-                ])->from('sm'),
+                TextColumn::make('name')
+                    ->wrap()
+                    ->label(__('Name'))
+                    ->weight(FontWeight::SemiBold)
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('email')
+                    ->label(__('Email'))
+                    ->searchable()
+                    ->sortable()
+                    ->visibleFrom('md'),
+                TextColumn::make('role')
+                    ->label(__('Role'))
+                    ->badge()
+                    ->color(fn (Role $state): string => $state === Role::Admin ? 'primary' : 'gray')
+                    ->sortable(),
             ])
             ->paginated(AdminPanelProvider::DEFAULT_PAGINATION)
             ->filters([
                 //
             ])
-            ->actions([
-                Tables\Actions\EditAction::make(),
+            ->recordActions([
+                RowActionMenu::make([
+                    EditAction::make(),
+                    DeleteAction::make(),
+                ]),
             ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    // Apply UserPolicy::delete() to each account, as the row delete does.
+                    DeleteBulkAction::make()->authorizeIndividualRecords('delete'),
                 ]),
             ]);
     }
@@ -136,9 +159,9 @@ class UserResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => Pages\ListUsers::route('/'),
-            'create' => Pages\CreateUser::route('/create'),
-            'edit' => Pages\EditUser::route('/{record}/edit'),
+            'index' => ListUsers::route('/'),
+            'create' => CreateUser::route('/create'),
+            'edit' => EditUser::route('/{record}/edit'),
         ];
     }
 
@@ -154,11 +177,11 @@ class UserResource extends Resource
     protected static function getPushoverSettings(): Section
     {
         return self::makeSettingsSection(
-            __('Pushover'),
+            'Pushover',
             'settings.notifications',
             NotificationMethods::Pushover->value,
             [
-                Forms\Components\TextInput::make('user_key')
+                TextInput::make('user_key')
                     ->label(__('User Key'))
                     ->required(),
             ]
@@ -168,7 +191,7 @@ class UserResource extends Resource
     protected static function getGotifySettings(): Section
     {
         return self::makeSettingsSection(
-            __('Gotify'),
+            'Gotify',
             'settings.notifications',
             NotificationMethods::Gotify->value,
         );
@@ -177,15 +200,15 @@ class UserResource extends Resource
     protected static function getAppriseSettings(): Section
     {
         return self::makeSettingsSection(
-            __('Apprise'),
+            'Apprise',
             'settings.notifications',
             NotificationMethods::Apprise->value,
             [
-                Forms\Components\TextInput::make('tags')
+                TextInput::make('tags')
                     ->label(__('Override tags'))
                     ->placeholder('tag1,tag2')
                     ->hintIcon(Icons::Help->value, __('The default is "all". Leave blank for all tags. Separate multiple tags with a comma.')),
-                Forms\Components\TextInput::make('token')
+                TextInput::make('token')
                     ->label(__('Override Config token'))
                     ->hintIcon(Icons::Help->value, __('Leave blank for the default from settings.')),
             ]
@@ -195,14 +218,14 @@ class UserResource extends Resource
     protected static function getTelegramSettings(): Section
     {
         return self::makeSettingsSection(
-            __('Telegram'),
+            'Telegram',
             'settings.notifications',
             NotificationMethods::Telegram->value,
             [
-                Forms\Components\TextInput::make('chat_id')
+                TextInput::make('chat_id')
                     ->label(__('Chat ID'))
                     ->required()
-                    ->hint(new HtmlString('<a href="https://t.me/userinfobot" target="_blank">Find your chat ID</a>'))
+                    ->hint(new HtmlString('<a href="https://t.me/userinfobot" target="_blank">'.e(__('Find your chat ID')).'</a>'))
                     ->hintIcon(Icons::Help->value, __('Your personal Telegram chat ID. Message @userinfobot to find it, and remember to start a chat with the bot first.')),
             ]
         );
@@ -211,15 +234,31 @@ class UserResource extends Resource
     protected static function getDiscordSettings(): Section
     {
         return self::makeSettingsSection(
-            __('Discord'),
+            'Discord',
             'settings.notifications',
             NotificationMethods::Discord->value,
             [
-                Forms\Components\TextInput::make('webhook_url')
+                TextInput::make('webhook_url')
                     ->label(__('Webhook URL'))
                     ->url()
+                    // Any user can set this, so it must not point the server at an internal host.
+                    // SCRAPER_ALLOW_PRIVATE_HOSTS does not change this.
+                    ->rule(new PublicHttpUrl(allowPrivateHosts: false))
                     ->placeholder('https://discord.com/api/webhooks/...')
                     ->hintIcon(Icons::Help->value, __('Your own Discord channel webhook. Leave blank to use the default from settings.')),
+            ]
+        );
+    }
+
+    protected static function getWhatsappSettings(): Section
+    {
+        return self::makeSettingsSection(
+            'WhatsApp',
+            'settings.notifications',
+            NotificationMethods::Whatsapp->value,
+            [
+                TextInput::make('phone')->label(__('Phone number'))->required()->tel()->placeholder('5511999999999'),
+                TextInput::make('api_key')->label(__('CallMeBot API key'))->password()->revealable(),
             ]
         );
     }
@@ -227,11 +266,11 @@ class UserResource extends Resource
     protected static function getNtfySettings(): Section
     {
         return self::makeSettingsSection(
-            __('ntfy'),
+            'ntfy',
             'settings.notifications',
             NotificationMethods::Ntfy->value,
             [
-                Forms\Components\TextInput::make('topic')
+                TextInput::make('topic')
                     ->label(__('Topic'))
                     ->required()
                     ->placeholder('pricebuddy-yourname')

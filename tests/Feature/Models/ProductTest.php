@@ -15,6 +15,7 @@ use App\Services\Helpers\SettingsHelper;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\View;
 use Tests\TestCase;
@@ -129,6 +130,51 @@ class ProductTest extends TestCase
         $this->assertEquals('https://example.com/image.png', $product->primary_image);
     }
 
+    /**
+     * A store can save a relative image path, such as a local image proxy. A
+     * relative path does not load in an email or a chat message.
+     */
+    public function test_relative_image_paths_become_absolute_urls()
+    {
+        $product = $this->createOneProductWithUrlAndPrices(attrs: ['image' => '/proxy.php?u=https://cdn.example.com/a.png']);
+
+        $this->assertSame(url('/proxy.php?u=https://cdn.example.com/a.png'), $product->primary_image);
+        $this->assertSame(url('/proxy.php?u=https://cdn.example.com/a.png'), $product->absoluteImageUrl());
+        $this->assertStringStartsWith('http', $product->absoluteImageUrl());
+
+        $product->update(['image' => '//cdn.example.com/a.png']);
+        $this->assertSame('//cdn.example.com/a.png', $product->absoluteImageUrl());
+
+        $product->update(['image' => '']);
+        $this->assertNull($product->absoluteImageUrl());
+    }
+
+    /**
+     * Emails use the absolute image URL, so it must not keep invisible characters either.
+     */
+    public function test_absolute_image_url_removes_control_characters()
+    {
+        $product = $this->createOneProductWithUrlAndPrices(attrs: ['image' => "\u{200B}/proxy.php?u=a.png\n"]);
+        $this->assertSame(url('/proxy.php?u=a.png'), $product->absoluteImageUrl());
+
+        $product->update(['image' => "https://cdn.example.com/a\t.png "]);
+        $this->assertSame('https://cdn.example.com/a.png', $product->absoluteImageUrl());
+
+        $product->update(['image' => " \n\u{200B}"]);
+        $this->assertNull($product->absoluteImageUrl());
+    }
+
+    /**
+     * A zero width joiner is part of an emoji, so removing it changes the file name.
+     */
+    public function test_absolute_image_url_keeps_joiners()
+    {
+        $image = "https://cdn.example.com/\u{1F469}\u{200D}\u{1F4BB}.png";
+        $product = $this->createOneProductWithUrlAndPrices(attrs: ['image' => $image]);
+
+        $this->assertSame($image, $product->absoluteImageUrl());
+    }
+
     public function test_short_version_of_product_title()
     {
         $product = $this->createOneProductWithUrlAndPrices(attrs: ['title' => 'This is a very long product title that should be shortened']);
@@ -210,6 +256,34 @@ class ProductTest extends TestCase
 
         $product->updatePriceCache();
         $this->assertSame($priceCache->toArray(), $product->price_cache);
+    }
+
+    public function test_update_price_cache_uses_the_latest_timestamp_when_price_ids_are_out_of_order(): void
+    {
+        Carbon::setTestNow(Carbon::create(2025, 1, 3, 12));
+        $product = $this->createOneProductWithUrlAndPrices(prices: [40, 20]);
+        $url = $product->urls()->firstOrFail();
+        $prices = $url->prices()->reorder()->orderBy('id')->get();
+
+        $prices[0]->forceFill([
+            'created_at' => Carbon::parse('2025-01-02 12:00:00'),
+            'price' => 50,
+            'unit_price' => 25,
+        ])->saveQuietly();
+        $prices[1]->forceFill([
+            'created_at' => Carbon::parse('2025-01-01 12:00:00'),
+            'price' => 40,
+            'unit_price' => 20,
+        ])->saveQuietly();
+
+        $product->updatePriceCache();
+
+        $priceCache = $product->fresh()->price_cache[0];
+        // The JSON cast drops a zero fraction, so compare the values as floats.
+        $this->assertSame(50.0, (float) $priceCache['price']);
+        $this->assertSame(25.0, (float) $priceCache['unit_price']);
+        $this->assertSame('2025-01-02 12:00:00', $priceCache['last_scrape']);
+        $this->assertSame(25.0, $product->fresh()->current_price);
     }
 
     public function test_build_price_cache_includes_unit_price_and_factor()
@@ -565,5 +639,62 @@ class ProductTest extends TestCase
         return Product::factory()
             ->addUrlWithPrices($url, $prices)
             ->createOne($attrs);
+    }
+
+    public function test_price_history_keeps_the_last_price_of_each_day(): void
+    {
+        $product = $this->createOneProductWithUrlAndPrices(prices: [40]);
+        $url = $product->urls->first();
+        $this->travelTo(now()->setTime(22, 0));
+        $url->prices()->update(['created_at' => now()->subDays(2)]);
+
+        // A drop in the morning, then a rise in the evening: the day ends at $70.
+        $url->prices()->create(['price' => 50, 'unit_price' => 50, 'store_id' => $url->store_id, 'created_at' => now()->setTime(8, 0)]);
+        $url->prices()->create(['price' => 70, 'unit_price' => 70, 'store_id' => $url->store_id, 'created_at' => now()->setTime(20, 0)]);
+
+        $history = $product->fresh()->getPriceHistory();
+
+        $this->assertEquals(70, $history[$url->id]->get(now()->toDateString()));
+    }
+
+    /**
+     * Some stores send titles with HTML entities. Titles saved before the
+     * cleaner decoded them still read as plain text.
+     */
+    /**
+     * The setter decodes a new title once. The getter does not decode it again,
+     * so text that looks like an entity stays as it was saved.
+     */
+    public function test_a_title_is_decoded_once(): void
+    {
+        $product = Product::factory()->create(['title' => 'HTML &amp;amp; guide']);
+
+        $this->assertSame('HTML &amp; guide', $product->fresh()->title);
+    }
+
+    public function test_the_migration_decodes_titles_saved_before_the_setter_decoded_them(): void
+    {
+        $product = Product::factory()->create();
+        DB::table('products')->where('id', $product->id)->update(['title' => 'Salt &amp; Pepper &#039;Mill&#039;']);
+
+        (require database_path('migrations/2026_11_30_120000_decode_product_titles.php'))->up();
+
+        $this->assertSame("Salt & Pepper 'Mill'", $product->fresh()->title);
+    }
+
+    /**
+     * A price saved without a unit price is its own unit price, also when
+     * currency conversion is off.
+     */
+    public function test_the_unit_price_history_uses_the_price_when_the_unit_price_is_missing(): void
+    {
+        $product = $this->createOneProductWithUrlAndPrices(prices: [40, 30]);
+        $url = $product->urls->first();
+        $newest = $url->prices()->latest('id')->first();
+        DB::table('prices')->where('id', $newest->id)->update(['unit_price' => null]);
+
+        $history = $product->getPriceHistory('unit_price', convert: false)->get($url->id);
+
+        $this->assertSame(30.0, (float) $history->last());
     }
 }

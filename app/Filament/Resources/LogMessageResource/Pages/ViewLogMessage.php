@@ -10,11 +10,11 @@ class ViewLogMessage extends ViewRecord
 {
     protected static string $resource = LogMessageResource::class;
 
-    protected static string $view = 'filament.pages.log_message.view';
+    protected string $view = 'filament.pages.log_message.view';
 
     public function getTitle(): string|Htmlable
     {
-        // @phpstan-ignore-next-line - This is a dynamic property defined in external package.
+        // @pun-ignore-next-line analyse/undefined/assigned-property -- This is a dynamic property defined in external package.
         return $this->record->message;
     }
 }
