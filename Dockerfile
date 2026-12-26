@@ -51,7 +51,7 @@ RUN apt-get update && apt-get upgrade -y \
         default-mysql-client netcat-traditional \
         less nano \
     && rm -rf /var/lib/apt/lists/* \
-    && docker-php-ext-install exif pcntl posix mysqli pdo pdo_mysql pdo_pgsql zip intl \
+    && docker-php-ext-install bcmath exif pcntl posix mysqli pdo pdo_mysql pdo_pgsql zip intl \
     && a2enmod rewrite headers
 
 # Keep Chromium in a separate layer so adding it reuses the PHP-extension build.
