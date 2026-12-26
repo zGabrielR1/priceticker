@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Helpers\SecretSettingsHelper;
 use App\Settings\AppSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -35,6 +36,23 @@ class WhatsappSettingsTest extends TestCase
             ->set('data.'.$page.'template', 'alerta')->call('save')->assertHasNoFormErrors();
         $this->assertSame('meta-token', SecretSettingsHelper::decrypt($this->stored('access_token')));
         $this->assertSame('alerta', $this->stored('template'));
+    }
+
+    public function test_the_migration_keeps_services_that_are_already_saved(): void
+    {
+        $row = DB::table('settings')->where('group', 'app')->where('name', 'notification_services');
+        $saved = ['mail' => ['enabled' => true, 'smtp_host' => 'smtp.example.com'], 'ntfy' => ['enabled' => false]];
+        $row->clone()->update(['payload' => json_encode($saved)]);
+        $migration = require database_path('settings/2026_12_26_000000_add_whatsapp_notification_service.php');
+
+        $migration->up();
+        $this->assertEquals(
+            $saved + ['whatsapp' => ['enabled' => true, 'driver' => 'callmebot']],
+            json_decode($row->clone()->value('payload'), true),
+        );
+
+        $migration->down();
+        $this->assertEquals($saved, json_decode($row->clone()->value('payload'), true));
     }
 
     public function test_saving_a_user_keeps_their_whatsapp_number(): void
