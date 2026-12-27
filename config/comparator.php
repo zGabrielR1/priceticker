@@ -34,6 +34,9 @@ return [
             'facets' => ['watts' => 'Potência', 'rating' => 'Certificação']],
     ],
 
+    // Pages shown to visitors without a login are kept ready on the local disk.
+    'pages' => ['store' => env('SITE_PAGE_STORE', 'file'), 'seconds' => 300],
+
     // An offer nobody has confirmed for this long no longer counts as a current price.
     'offer_ttl_hours' => 48,
     'history_days' => 180,

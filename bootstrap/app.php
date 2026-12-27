@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\KeepSsoRedirectOnSite;
+use App\Http\Middleware\ServeGuestPages;
 use App\Services\Helpers\ScheduleHelper;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
@@ -35,6 +36,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => route('filament.admin.auth.login'));
 
         // The SSO plugin redirects to the Referer after a login. Keep that on this site.
+        // First in the group: a visitor without a login needs no session.
+        $middleware->prependToGroup('web', ServeGuestPages::class);
         $middleware->appendToGroup('web', KeepSsoRedirectOnSite::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {

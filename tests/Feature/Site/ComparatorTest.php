@@ -10,6 +10,7 @@ use App\Services\Comparator\ProductCatalog;
 use App\Services\Discovery\CatalogAdapter;
 use App\Services\Discovery\DiscoveryIngestor;
 use App\Services\Helpers\SettingsHelper;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -202,6 +203,41 @@ class ComparatorTest extends TestCase
         $this->ingest('waz-ssd', '2', 440, 'SSD Kingston, 480GB, SATA III');
         $this->get('/categoria/armazenamento?capacity[]=480 GB')->assertOk()->assertSee('2 produtos')->assertSee('SSD Husky');
         $this->get('/categoria/armazenamento?ver=modelos')->assertOk()->assertSee('1 modelo')->assertSee('SSD SATA 480 GB');
+    }
+
+    public function test_guests_get_ready_pages_without_a_session(): void
+    {
+        config(['session.driver' => 'database']);
+        $this->kabum(700);
+        $url = route('site.product', CatalogProduct::sole());
+        $first = $this->get($url)->assertOk()->assertDontSee('csrf-token')->assertDontSee('name="_token"', false);
+        $this->assertSame([], $first->headers->getCookies());
+        $this->assertSame(0, DB::table('sessions')->count());
+
+        DB::enableQueryLog();
+        $this->assertSame($first->content(), $this->get($url)->assertOk()->content());
+        $this->assertSame([], DB::getQueryLog());
+        $this->travel(6)->minutes();
+        $this->get($url)->assertOk();
+        $this->assertNotSame([], DB::getQueryLog());
+
+        // Someone with a login never sees or fills the shared page.
+        $this->actingAs($this->user)->get($url)->assertOk()->assertSee($this->user->name)->assertSee('csrf-token');
+        $this->get('/guias')->assertOk()->assertSee($this->user->name);
+        auth()->logout();
+        $this->get('/guias')->assertOk()->assertDontSee($this->user->name);
+    }
+
+    public function test_visitors_with_a_session_skip_the_ready_pages(): void
+    {
+        $this->withCookie(config('session.cookie'), 'x')->get('/comparar')->assertOk()->assertCookie(config('session.cookie'));
+        $this->get('/favoritos')->assertRedirect(route('filament.admin.auth.login'))->assertSessionHas('url.intended');
+    }
+
+    public function test_a_lock_left_by_another_server_does_not_stop_the_poll(): void
+    {
+        $poll = collect(app(Schedule::class)->events())->first(fn ($event): bool => str_contains((string) $event->command, 'discovery:poll'));
+        $this->assertStringContainsString((string) gethostname(), $poll->mutexName());
     }
 
     public function test_store_titles_are_escaped(): void

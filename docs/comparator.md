@@ -14,6 +14,13 @@ To add a store on VTEX, check that its robots.txt allows it, then add a line to 
 
 `/health/discovery` lists each store with its fresh sources and the last error, such as `HTTP 403`. The full message is in the log.
 
+## Speed
+
+The database is far from the server, so each query costs a visitor time. People without a
+login get pages with no session, and plain addresses are kept ready on the server's disk
+for 5 minutes (`comparator.pages`). Guest pages are shared, so they must hold no form token
+or personal data. Anyone with a session cookie always gets a fresh page.
+
 ## Models
 
 A model is what versions of different makers share: "RTX 5060", "Ryzen 5 5600", "SSD SATA 480 GB". `HardwareClassifier::model()` reads it from the title, and a title that does not say it clearly gets none and stays on its own. Versions of a model are different products: their prices are listed together, never merged.

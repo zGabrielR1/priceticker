@@ -55,6 +55,9 @@
                     <p class="flex items-center gap-2 text-sm font-semibold">@svg('heroicon-s-bell-alert', 'size-5 text-brand') {{ $favorite->alerts_enabled ? 'Alerta ativo' : 'Alerta pausado' }}</p>
                     <p class="mt-1 text-sm text-soft">Aviso só com {{ $favorite->min_drop_percent }}% ou mais abaixo da mediana de 30 dias, confirmado em duas checagens.</p>
                     <a href="{{ route('site.favorites') }}" class="btn mt-3 w-full">Gerenciar alerta</a>
+                @elseif (auth()->guest())
+                    <a href="{{ route('filament.admin.auth.login') }}" class="btn w-full">@svg('heroicon-o-bell', 'size-4') Avisar em queda forte</a>
+                    <p class="mt-2 text-xs text-soft">Entre na sua conta para receber o aviso. Pequenas variações não contam.</p>
                 @else
                     <form method="post" action="{{ route('site.favorites.store', $product) }}">@csrf<button class="btn w-full">@svg('heroicon-o-bell', 'size-4') Avisar em queda forte</button></form>
                     <p class="mt-2 text-xs text-soft">Pequenas variações não geram aviso.</p>

@@ -12,6 +12,8 @@ class DiscoveryHealthController
     public function __invoke(): JsonResponse
     {
         $sources = config('discovery.sources', []);
+        // One query for all of them: the database is far from the server.
+        $statuses = Cache::many(array_map(fn (int|string $id): string => 'discovery:status:'.$id, array_keys($sources)));
         $healthy = 0;
         $stores = [];
         foreach ($sources as $id => $source) {
@@ -19,7 +21,7 @@ class DiscoveryHealthController
             $store = $source['store'] ?? $id;
             $stores[$store] ??= ['fresh' => 0, 'sources' => 0, 'error' => null, 'optional' => ! empty($source['optional'])];
             $stores[$store]['sources']++;
-            $status = Cache::get('discovery:status:'.$id);
+            $status = $statuses['discovery:status:'.$id] ?? null;
             if (! empty($status['healthy']) && ! empty($status['checked_at'])
                 && CarbonImmutable::parse($status['checked_at'])->addSeconds(max(120, 2 * ($source['interval_seconds'] ?? 300)))->isFuture()) {
                 $healthy++;
