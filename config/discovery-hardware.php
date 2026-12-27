@@ -5,25 +5,36 @@
 // and {to}. HardwareClassifier drops results that are not the real component.
 //
 // The order matters after a cold start: every store is read once before the next category.
+// `kabum` is the listing path and how many pages of 100 to read. `americanas` is the
+// Americanas category; its text search returns whole computers.
 $categories = [
-    'gpu' => ['kabum' => ['placa-de-video-vga', 3], 'term' => 'placa de video'],
-    'processor' => ['kabum' => ['processadores', 3], 'term' => 'processador'],
-    'motherboard' => ['kabum' => ['placas-mae', 3], 'term' => 'placa mae'],
-    'ram' => ['kabum' => ['memoria-ram', 3], 'term' => 'memoria ram'],
-    'ssd' => ['kabum' => ['ssd-2-5', 3], 'term' => 'ssd'],
-    'psu' => ['kabum' => ['fontes', 2], 'term' => 'fonte atx'],
+    'gpu' => ['kabum' => ['placa-de-video-vga', 5], 'term' => 'placa de video', 'americanas' => 1875],
+    'processor' => ['kabum' => ['processadores', 6], 'term' => 'processador', 'americanas' => 1877],
+    'motherboard' => ['kabum' => ['placas-mae', 7], 'term' => 'placa mae'],
+    'ram' => ['kabum' => ['memoria-ram', 9], 'term' => 'memoria ram', 'americanas' => 1868],
+    'ssd' => ['kabum' => ['ssd-2-5', 8], 'term' => 'ssd', 'americanas' => 1878],
+    'hdd' => ['kabum' => ['disco-rigido-hd', 6], 'term' => 'hd interno'],
+    'psu' => ['kabum' => ['fontes', 7], 'term' => 'fonte atx', 'americanas' => 1863],
 ];
+// Pages of 50 products. The newer stores are asked only for products in stock, in pages
+// of 25 because their answers are large, and their silence is not an outage.
 $vtex = [
     'waz' => ['Waz', 'https://www.waz.com.br', 3],
     'ibyte' => ['Ibyte', 'https://www.ibyte.com.br', 1],
+    'webcontinental' => ['Webcontinental', 'https://www.webcontinental.com.br', 8, 'optional' => true],
+    'infostore' => ['Infostore', 'https://www.infostore.com.br', 2, 'optional' => true],
+    'americanas' => ['Americanas', 'https://www.americanas.com.br', 1, 'optional' => true],
 ];
+$inStock = '&fq=isAvailablePerSalesChannel_1:1';
 $kabumApi = 'https://servicespub.prod.api.aws.grupokabum.com.br/catalog/v2';
 
 $sources = [];
-foreach ($categories as $category => $search) {
+foreach ($categories as $key => $search) {
+    // Hard disks are read on their own and listed with the SSDs.
+    $category = $key === 'hdd' ? 'ssd' : $key;
     [$path, $pages] = $search['kabum'];
-    $sources['kabum-'.$category] = [
-        'name' => 'KaBuM! '.strtoupper($category), 'store' => 'kabum', 'category' => $category,
+    $sources['kabum-'.$key] = [
+        'name' => 'KaBuM! '.strtoupper($key), 'store' => 'kabum', 'category' => $category,
         'driver' => 'kabum',
         'origin' => 'https://www.kabum.com.br',
         'endpoint' => $kabumApi.'/products-by-category/hardware/'.$path.'?page_number={page}&page_size=100&sort=most_searched',
@@ -31,15 +42,24 @@ foreach ($categories as $category => $search) {
         'pages' => $pages, 'page_size' => 100,
         'interval_seconds' => 1800,
     ];
-    foreach ($vtex as $store => [$name, $origin, $vtexPages]) {
-        $sources[$store.'-'.$category] = [
-            'name' => $name.' '.strtoupper($category), 'store' => $store, 'category' => $category,
+    foreach ($vtex as $store => $definition) {
+        [$name, $origin, $vtexPages] = $definition;
+        $optional = $definition['optional'] ?? false;
+        if ($store === 'americanas' && ! isset($search['americanas'])) {
+            continue;
+        }
+        $query = $store === 'americanas'
+            ? 'fq=C:/1848/1850/'.$search['americanas'].'/'
+            : 'ft='.rawurlencode($search['term']);
+        $sources[$store.'-'.$key] = [
+            'name' => $name.' '.strtoupper($key), 'store' => $store, 'category' => $category,
             'driver' => 'vtex',
             'origin' => $origin,
-            'endpoint' => $origin.'/api/catalog_system/pub/products/search?ft='.rawurlencode($search['term']).'&_from={from}&_to={to}',
+            'endpoint' => $origin.'/api/catalog_system/pub/products/search?'.$query.($optional ? $inStock : '').'&_from={from}&_to={to}',
             'product_endpoint' => $origin.'/api/catalog_system/pub/products/search{path}',
-            'pages' => $vtexPages, 'page_size' => 50,
+            'pages' => $vtexPages, 'page_size' => $optional ? 25 : 50,
             'interval_seconds' => 1800,
+            'optional' => $optional,
         ];
     }
 }

@@ -26,7 +26,34 @@ class HardwareClassifierTest extends TestCase
             ['Fonte Bluecase, 350W, ATX 12v, Com Cabo', 'psu', true],
             ['Case Hd Externo 3,5 Sata 1TB', 'ssd', false],
             ['Computador Intel Core i5, 8GB, SSD 480GB', 'ssd', false],
+            ['Nvme 4TB Corsair MP700 Pro, M.2 2280', 'ssd', true],
+            ['HD Seagate 1TB Recondicionado', 'ssd', false],
         ];
+    }
+
+    #[DataProvider('storageTypes')]
+    public function test_storage_type(string $title, string $type): void
+    {
+        $this->assertSame($type, (new HardwareClassifier)->specs($title, 'ssd')['type']);
+    }
+
+    public static function storageTypes(): array
+    {
+        return [
+            ['SSD Husky, 480GB, SATA III, Leitura: 550 MB/s', 'SSD SATA'],
+            ['SSD Kingston NV3, 1TB, M.2 2280', 'SSD NVMe'],
+            ['SSD WD Green 480GB M.2 SATA', 'SSD SATA'],
+            ['SSD Externo 500GB - USB 3.2/Type C', 'SSD externo'],
+            ['HD Externo Seagate 1TB', 'HD externo'],
+            ['HD WD Red Plus, 8TB, 3.5", SATA', 'HD'],
+        ];
+    }
+
+    public function test_a_brand_has_one_spelling(): void
+    {
+        $classifier = new HardwareClassifier;
+        $this->assertSame('Adata', $classifier->brand('SSD 480GB', 'A-DATA'));
+        $this->assertSame('Synology', $classifier->brand('SSD 480GB', 'SYNOLOGY'));
     }
 
     #[DataProvider('partNumbers')]
