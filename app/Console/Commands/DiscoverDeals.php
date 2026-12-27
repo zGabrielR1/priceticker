@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\Comparator\ProductCatalog;
+use App\Services\Discovery\AwinFeed;
 use App\Services\Discovery\CatalogAdapter;
 use App\Services\Discovery\CatalogHttpException;
 use App\Services\Discovery\DiscoveryIngestor;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use RuntimeException;
 use Throwable;
 
@@ -26,8 +28,11 @@ class DiscoverDeals extends Command
 
     private const int MAX_BYTES = 5_000_000;
 
-    public function handle(CatalogAdapter $adapter, DiscoveryIngestor $ingestor, ProductCatalog $catalog): int
+    private AwinFeed $feed;
+
+    public function handle(CatalogAdapter $adapter, DiscoveryIngestor $ingestor, ProductCatalog $catalog, AwinFeed $feed): int
     {
+        $this->feed = $feed;
         $failed = false;
         $deadline = microtime(true) + self::BUDGET;
         foreach (config('discovery.sources', []) as $id => $source) {
@@ -59,22 +64,7 @@ class DiscoverDeals extends Command
     private function poll(string $id, array $source, CatalogAdapter $adapter, DiscoveryIngestor $ingestor): bool
     {
         try {
-            $offers = 0;
-            $matches = 0;
-            $size = max(1, (int) ($source['page_size'] ?? 50));
-            $pages = str_contains($source['endpoint'], '{') ? max(1, (int) ($source['pages'] ?? 1)) : 1;
-            // Each page is stored before the next one is read, so memory stays flat.
-            for ($page = 1; $page <= $pages; $page++) {
-                $observedAt = CarbonImmutable::now();
-                $rows = $adapter->normalize($source, $this->fetch(strtr($source['endpoint'], [
-                    '{page}' => $page, '{from}' => ($page - 1) * $size, '{to}' => $page * $size - 1,
-                ])));
-                $matches += $ingestor->ingest($id, $rows, $observedAt);
-                $offers += count($rows);
-                if ($rows === []) {
-                    break;
-                }
-            }
+            [$offers, $matches] = ($source['driver'] ?? '') === 'awin' ? $this->readFeed($id, $source, $ingestor) : $this->readPages($id, $source, $adapter, $ingestor);
             Cache::put('discovery:status:'.$id, ['checked_at' => now()->toIso8601String(), 'offers' => $offers, 'matches' => $matches, 'healthy' => true], now()->addDays(7));
             Cache::forget('discovery:failures:'.$id);
             $this->info($id.': '.$offers.' offers, '.$matches.' matches');
@@ -92,6 +82,60 @@ class DiscoverDeals extends Command
             $this->error($id.': '.$e->getMessage());
 
             return false;
+        }
+    }
+
+    /** @return array{0: int, 1: int} Offers and matches. */
+    private function readPages(string $id, array $source, CatalogAdapter $adapter, DiscoveryIngestor $ingestor): array
+    {
+        $offers = 0;
+        $matches = 0;
+        $size = max(1, (int) ($source['page_size'] ?? 50));
+        $pages = str_contains($source['endpoint'], '{') ? max(1, (int) ($source['pages'] ?? 1)) : 1;
+        // Each page is stored before the next one is read, so memory stays flat.
+        for ($page = 1; $page <= $pages; $page++) {
+            $observedAt = CarbonImmutable::now();
+            $rows = $adapter->normalize($source, $this->fetch(strtr($source['endpoint'], [
+                '{page}' => $page, '{from}' => ($page - 1) * $size, '{to}' => $page * $size - 1,
+            ])));
+            $matches += $ingestor->ingest($id, $rows, $observedAt);
+            $offers += count($rows);
+            if ($rows === []) {
+                break;
+            }
+        }
+
+        return [$offers, $matches];
+    }
+
+    /** @return array{0: int, 1: int} Offers and matches. */
+    private function readFeed(string $id, array $source, DiscoveryIngestor $ingestor): array
+    {
+        // Awin asks scheduled readers not to arrive in the first seconds of the minute.
+        Sleep::for(random_int(10, 30))->seconds();
+        $path = $this->feed->download($source['endpoint']);
+        try {
+            // Reading the same file twice proves nothing new. Storing it again would let an
+            // old price pass as the second check that a drop alert needs.
+            $hash = (string) hash_file('sha256', $path);
+            $last = Cache::get('discovery:feed:'.$id);
+            if (is_array($last) && $last['hash'] === $hash) {
+                return [$last['offers'], 0];
+            }
+            $offers = 0;
+            $matches = 0;
+            foreach ($this->feed->batches($path, $source['origin']) as $rows) {
+                $matches += $ingestor->ingest($id, $rows, CarbonImmutable::now());
+                $offers += count($rows);
+            }
+            if ($offers === 0) {
+                throw new RuntimeException('The feed has no hardware with a current price.');
+            }
+            Cache::put('discovery:feed:'.$id, ['hash' => $hash, 'offers' => $offers], now()->addDays(7));
+
+            return [$offers, $matches];
+        } finally {
+            @unlink($path);
         }
     }
 

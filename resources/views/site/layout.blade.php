@@ -65,7 +65,7 @@
 
 <footer class="border-t border-line py-8 text-sm text-soft">
     <div class="wrap flex flex-col gap-3 sm:flex-row sm:justify-between">
-        <p class="max-w-2xl">@if ($storeNames)Os preços vêm das lojas {{ collect($storeNames)->join(', ', ' e ') }} e podem mudar a qualquer momento. @endif Frete não incluído. Confirme o valor na loja antes de comprar.</p>
+        <p class="max-w-2xl">@if ($storeNames)Os preços vêm das lojas {{ collect($storeNames)->join(', ', ' e ') }} e podem mudar a qualquer momento. @endif Frete não incluído. Confirme o valor na loja antes de comprar.@if (collect(config('discovery.sources'))->contains('driver', 'awin')) Alguns links são de afiliado: podemos receber comissão, sem custo para você.@endif</p>
         <p class="flex gap-4"><a class="hover:text-ink" href="{{ route('site.guides') }}">Guias</a><a class="hover:text-ink" href="{{ route('site.deals') }}">Maiores quedas</a></p>
     </div>
 </footer>

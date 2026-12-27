@@ -95,6 +95,10 @@ services:
         value: "{}"
       - key: DISCOVERY_WEBHOOK_SECRET
         sync: false
+      - key: AWIN_FEED_KABUM
+        sync: false
+      - key: AWIN_FEED_CASASBAHIA
+        sync: false
       - key: RUN_PRICE_CACHE_ON_BOOT
         value: 0
 

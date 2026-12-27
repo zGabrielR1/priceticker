@@ -41,6 +41,8 @@ foreach ($categories as $key => $search) {
         'product_endpoint' => $kabumApi.'/products/{id}',
         'pages' => $pages, 'page_size' => 100,
         'interval_seconds' => 1800,
+        // KaBuM refuses the hosted server. This works from other networks only.
+        'optional' => true,
     ];
     foreach ($vtex as $store => $definition) {
         [$name, $origin, $vtexPages] = $definition;
@@ -62,6 +64,25 @@ foreach ($categories as $key => $search) {
             'optional' => $optional,
         ];
     }
+}
+
+// Product files from Awin, for stores that accepted this account as an affiliate. Each
+// variable holds the whole address that Create-a-Feed generates, which includes a key.
+$feeds = [
+    'kabum' => ['KaBuM!', 'https://www.kabum.com.br', env('AWIN_FEED_KABUM')],
+    'casasbahia' => ['Casas Bahia', 'https://www.casasbahia.com.br', env('AWIN_FEED_CASASBAHIA')],
+];
+foreach ($feeds as $store => [$name, $origin, $address]) {
+    if (! is_string($address) || trim($address) === '') {
+        continue;
+    }
+    // The file replaces direct reading, so a product is not listed twice.
+    $sources = array_filter($sources, fn (array $source): bool => $source['store'] !== $store);
+    $sources[$store.'-awin'] = [
+        'name' => $name.' (Awin)', 'store' => $store, 'driver' => 'awin',
+        'origin' => $origin, 'endpoint' => trim($address),
+        'interval_seconds' => 3600,
+    ];
 }
 
 return $sources;

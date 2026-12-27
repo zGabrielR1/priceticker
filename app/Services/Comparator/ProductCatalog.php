@@ -30,11 +30,12 @@ class ProductCatalog
 
                 continue;
             }
-            $category = $this->classifier->category($row['title'], $expectedCategory);
+            $category = $this->classifier->category($row['title'], $row['category'] ?? $expectedCategory);
             if ($category === null) {
                 continue;
             }
-            $part = $this->classifier->partNumber($row['title']);
+            // A part number the store states is checked like one found in the title.
+            $part = $this->classifier->partNumber($row['title']) ?? $this->classifier->partNumber((string) ($row['mpn'] ?? ''));
             $ean = preg_replace('~\D~', '', (string) ($row['ean'] ?? ''));
             $pending[$row['identity']] = $row + [
                 'category' => $category,

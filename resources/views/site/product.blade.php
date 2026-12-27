@@ -44,7 +44,7 @@
                 <p class="text-sm text-soft">Melhor preço à vista, na {{ $stores[$best->store]['name'] ?? $best->store }}</p>
                 <p class="price mt-1 text-3xl">{{ $brl($best->price) }}</p>
                 @if ($best->installments)<p class="mt-1 text-sm text-soft">ou {{ $best->installments }}</p>@endif
-                <a href="{{ $best->url }}" target="_blank" rel="noopener nofollow" class="btn btn-brand mt-4 w-full py-3">Ir para a loja @svg('heroicon-o-arrow-top-right-on-square', 'size-4')</a>
+                <a href="{{ $best->url }}" target="_blank" rel="noopener nofollow sponsored" class="btn btn-brand mt-4 w-full py-3">Ir para a loja @svg('heroicon-o-arrow-top-right-on-square', 'size-4')</a>
                 <p class="mt-2 text-center text-xs text-soft">Visto {{ \Illuminate\Support\Carbon::parse($best->observed_at)->locale('pt_BR')->diffForHumans() }}. Frete não incluído.</p>
             @else
                 <p class="font-semibold">Sem estoque nas lojas acompanhadas</p>
@@ -76,7 +76,7 @@
                             <td class="px-4 py-3 text-soft">{{ $offer->seller ?? '—' }}</td>
                             <td class="price px-4 py-3 text-right">{{ $brl($offer->price) }} @if ($loop->first && $offers->count() > 1)<span class="badge ml-1 bg-emerald-950 text-brand">Menor</span>@else<span class="block text-xs font-normal text-soft">{{ $loop->first ? '' : '+ '.$brl($offer->price - $best->price) }}</span>@endif</td>
                             <td class="px-4 py-3 text-right text-soft">{{ $offer->installments ?? '—' }}</td>
-                            <td class="px-4 py-3 text-right"><a class="text-brand hover:underline" href="{{ $offer->url }}" target="_blank" rel="noopener nofollow" aria-label="Ver na {{ $stores[$offer->store]['name'] ?? $offer->store }}">Ver oferta</a></td>
+                            <td class="px-4 py-3 text-right"><a class="text-brand hover:underline" href="{{ $offer->url }}" target="_blank" rel="noopener nofollow sponsored" aria-label="Ver na {{ $stores[$offer->store]['name'] ?? $offer->store }}">Ver oferta</a></td>
                         </tr>
                     @endforeach
                     </tbody>
