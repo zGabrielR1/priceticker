@@ -14,6 +14,16 @@ To add a store on VTEX, check that its robots.txt allows it, then add a line to 
 
 `/health/discovery` lists each store with its fresh sources and the last error, such as `HTTP 403`. The full message is in the log.
 
+## Models
+
+A model is what versions of different makers share: "RTX 5060", "Ryzen 5 5600", "SSD SATA 480 GB". `HardwareClassifier::model()` reads it from the title, and a title that does not say it clearly gets none and stays on its own. Versions of a model are different products: their prices are listed together, never merged.
+
+- `/categoria/{category}` opens on models for video cards and processors, and on products for the rest (`by_model` in `config/comparator.php`). `?ver=modelos` and `?ver=produtos` switch.
+- `/categoria/{category}/{model}` lists the versions, cheapest first, with the lowest price of each day.
+- `/comparar?p=slug,slug` puts up to 4 products of one category side by side. The selection is kept in the visitor's browser.
+
+After changing how models are read, add a migration like `2026_12_28_000000_add_model_to_catalog_products.php`: products keep the model they were stored with.
+
 ## Awin product files
 
 KaBuM answers the hosted server with HTTP 403, so its prices need another way in: the product file it publishes for its affiliates on Awin. Requests are not disguised to get around the refusal. Direct reading still works from other networks, such as a development PC.

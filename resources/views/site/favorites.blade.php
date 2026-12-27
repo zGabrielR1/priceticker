@@ -44,7 +44,7 @@
             @csrf @method('put')
             <fieldset class="space-y-3">
                 <input type="hidden" name="whatsapp" value="0">
-                <label class="flex items-center gap-2 font-semibold"><input type="checkbox" name="whatsapp" value="1" class="size-4 accent-emerald-500" @checked(old('whatsapp', $whatsappOn))> WhatsApp</label>
+                <label class="flex items-center gap-2 font-semibold"><input type="checkbox" name="whatsapp" value="1" class="size-4 accent-brand" @checked(old('whatsapp', $whatsappOn))> WhatsApp</label>
                 @unless ($whatsappAvailable)<p class="text-amber-400">O administrador desativou este canal.</p>@endunless
                 <label class="block"><span class="text-soft">Número com DDI e DDD</span><input class="field mt-1" name="phone" inputmode="tel" autocomplete="tel" value="{{ old('phone', $whatsapp['phone']) }}" placeholder="5511999999999"></label>
                 @if ($whatsapp['driver'] === \App\Services\WhatsAppClient::CALLMEBOT)
@@ -54,7 +54,7 @@
             </fieldset>
             <fieldset class="space-y-3 border-t border-line pt-5">
                 <input type="hidden" name="ntfy" value="0">
-                <label class="flex items-center gap-2 font-semibold"><input type="checkbox" name="ntfy" value="1" class="size-4 accent-emerald-500" @checked(old('ntfy', $ntfyOn))> App ntfy</label>
+                <label class="flex items-center gap-2 font-semibold"><input type="checkbox" name="ntfy" value="1" class="size-4 accent-brand" @checked(old('ntfy', $ntfyOn))> App ntfy</label>
                 @unless ($ntfyAvailable)<p class="text-amber-400">O administrador ainda não ativou este canal.</p>@endunless
                 <label class="block"><span class="text-soft">Tópico secreto</span><input class="field mt-1" name="topic" autocomplete="off" value="{{ old('topic', $ntfyTopic) }}" placeholder="hardware-{{ \Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(10)) }}"></label>
                 <p class="text-xs text-soft">Instale o app ntfy e assine o mesmo tópico. Quem souber o nome consegue ler os avisos.</p>

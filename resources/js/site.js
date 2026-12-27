@@ -100,15 +100,70 @@ document.addEventListener('submit', async (event) => {
     }
 })
 
-// Filters apply as soon as one changes.
-document.querySelectorAll('form[data-auto-submit]').forEach((form) => {
-    // The fields sit outside the form element and point to it by id.
-    const fields = [...form.elements]
-    fields.forEach((field) => field.addEventListener('change', () => form.requestSubmit()))
+// Selects apply at once; the filter menus have their own button, so several values fit one visit.
+document.querySelectorAll('form[data-filters]').forEach((form) => {
+    form.querySelectorAll('[data-submit]').forEach((field) => field.addEventListener('change', () => form.requestSubmit()))
     form.addEventListener('submit', () => {
-        fields.forEach((input) => { if (input.value === '') input.disabled = true })
+        form.querySelectorAll('input').forEach((input) => { if (input.value === '') input.disabled = true })
     })
 })
+// The browser may restore the page with those empty fields still disabled.
+window.addEventListener('pageshow', () => document.querySelectorAll('form[data-filters] input:disabled').forEach((input) => { input.disabled = false }))
+
+// Menus close on a click elsewhere or with Escape.
+const menus = 'details[data-menu][open], details.pill[open]'
+document.addEventListener('click', (event) => document.querySelectorAll(menus).forEach((menu) => { if (! menu.contains(event.target)) menu.open = false }))
+document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return
+    document.querySelectorAll(menus).forEach((menu) => {
+        menu.open = false
+        menu.querySelector('summary').focus()
+    })
+})
+
+// Products picked to compare. The choice stays in this browser and holds one category at a time.
+const bar = document.getElementById('compare-bar')
+if (bar) {
+    const read = () => {
+        try {
+            const saved = JSON.parse(localStorage.getItem('compare'))
+            return Array.isArray(saved?.slugs) ? saved : { category: null, slugs: [] }
+        } catch { return { category: null, slugs: [] } }
+    }
+    const buttons = document.querySelectorAll('[data-compare]')
+    const link = bar.querySelector('a')
+    const limit = Number(bar.dataset.limit)
+    const show = (note = '') => {
+        const { slugs } = read()
+        buttons.forEach((button) => {
+            button.hidden = false
+            button.setAttribute('aria-pressed', String(slugs.includes(button.dataset.compare)))
+        })
+        bar.hidden = slugs.length === 0 || location.pathname === new URL(bar.dataset.url).pathname
+        bar.querySelector('p').textContent = note || (slugs.length === 1 ? '1 produto. Escolha mais um.' : `${slugs.length} de ${limit} produtos`)
+        link.href = `${bar.dataset.url}?p=${slugs.map(encodeURIComponent).join(',')}`
+        link.classList.toggle('hidden', slugs.length < 2)
+    }
+    const save = (category, slugs, note) => {
+        try { localStorage.setItem('compare', JSON.stringify({ category, slugs })) } catch { /* Storage can be off. */ }
+        show(note)
+    }
+    buttons.forEach((button) => button.addEventListener('click', () => {
+        const { compare: slug, category } = button.dataset
+        const current = read()
+        if (current.slugs.includes(slug)) return save(category, current.slugs.filter((item) => item !== slug))
+        if (current.category !== category) return save(category, [slug], current.slugs.length ? 'Nova comparação: só vale a mesma categoria.' : '')
+        if (current.slugs.length >= limit) return show(`O limite é ${limit} produtos.`)
+        save(category, [...current.slugs, slug])
+    }))
+    document.querySelectorAll('[data-compare-remove]').forEach((item) => item.addEventListener('click', () => {
+        const current = read()
+        save(current.category, current.slugs.filter((slug) => slug !== item.dataset.compareRemove))
+    }))
+    bar.querySelector('button').addEventListener('click', () => save(null, []))
+    window.addEventListener('pageshow', () => show())
+    show()
+}
 
 document.querySelectorAll('img[data-fallback]').forEach((image) => {
     const hide = () => { image.style.visibility = 'hidden' }
@@ -152,7 +207,7 @@ if (canvas) {
                 stepped: true,
                 pointRadius: few ? 4 : 0,
                 pointHoverRadius: 5,
-                pointBorderColor: '#111113',
+                pointBorderColor: '#191919',
                 pointBorderWidth: few ? 2 : 0,
             })),
         },
@@ -163,13 +218,13 @@ if (canvas) {
             interaction: { mode: 'index', intersect: false },
             plugins: {
                 tooltip: {
-                    backgroundColor: '#1b1b1f', borderColor: '#3f3f46', borderWidth: 1, padding: 10, boxPadding: 4, usePointStyle: true,
+                    backgroundColor: '#262626', borderColor: '#3f3f46', borderWidth: 1, padding: 10, boxPadding: 4, usePointStyle: true,
                     callbacks: { title: (items) => days[items[0].dataIndex].split('-').reverse().join('/'), label: (item) => ` ${item.dataset.label}: ${brl.format(item.parsed.y)}` },
                 },
             },
             scales: {
-                x: { grid: { display: false }, border: { color: '#27272a' }, ticks: { color: '#a1a1aa', maxTicksLimit: 8, maxRotation: 0, callback: (_, index) => label(days[index]) } },
-                y: { grid: { color: '#1f1f23' }, border: { display: false }, grace: '10%', ticks: { color: '#a1a1aa', maxTicksLimit: 6, callback: (value) => brl.format(value).replace(/,00$/, '') } },
+                x: { grid: { display: false }, border: { color: '#333333' }, ticks: { color: '#a1a1aa', maxTicksLimit: 8, maxRotation: 0, callback: (_, index) => label(days[index]) } },
+                y: { grid: { color: '#262626' }, border: { display: false }, grace: '10%', ticks: { color: '#a1a1aa', maxTicksLimit: 6, callback: (value) => brl.format(value).replace(/,00$/, '') } },
             },
         },
     })

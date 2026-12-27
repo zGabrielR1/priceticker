@@ -1,0 +1,2 @@
+{{-- Hidden until the script runs, because the selection lives in the browser. --}}
+<button type="button" hidden data-compare="{{ $product->slug }}" data-category="{{ $product->category }}" aria-pressed="false" class="absolute left-2 top-2 z-10 inline-flex items-center gap-1 rounded-full border border-line bg-page/90 px-2.5 py-1.5 text-xs font-semibold hover:border-brand aria-pressed:border-brand aria-pressed:text-brand">@svg('heroicon-o-plus', 'size-3.5') Comparar</button>

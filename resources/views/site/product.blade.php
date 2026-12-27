@@ -13,7 +13,7 @@
 @endphp
 @section('content')
 <div class="wrap pt-6">
-    <nav aria-label="Trilha" class="truncate text-sm text-soft"><a class="hover:text-ink" href="{{ route('home') }}">Início</a> / <a class="hover:text-ink" href="{{ route('site.category', $category['slug']) }}">{{ $category['name'] }}</a> / {{ $product->title }}</nav>
+    <nav aria-label="Trilha" class="truncate text-sm text-soft"><a class="hover:text-ink" href="{{ route('home') }}">Início</a> / <a class="hover:text-ink" href="{{ route('site.category', $category['slug']) }}">{{ $category['name'] }}</a> / @if ($product->model)<a class="hover:text-ink" href="{{ route('site.model', [$category['slug'], $product->model_slug]) }}">{{ $product->model }}</a> / @endif{{ $product->title }}</nav>
 
     <div class="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_22rem]">
         <div class="grid grid-cols-1 content-start gap-6 md:grid-cols-[18rem_1fr]">
@@ -42,7 +42,7 @@
         <aside class="panel h-fit p-5">
             @if ($best)
                 <p class="text-sm text-soft">Melhor preço à vista, na {{ $stores[$best->store]['name'] ?? $best->store }}</p>
-                <p class="price mt-1 text-3xl">{{ $brl($best->price) }}</p>
+                <p class="price mt-1 text-3xl text-brand">{{ $brl($best->price) }}</p>
                 @if ($best->installments)<p class="mt-1 text-sm text-soft">ou {{ $best->installments }}</p>@endif
                 <a href="{{ $best->url }}" target="_blank" rel="noopener nofollow sponsored" class="btn btn-brand mt-4 w-full py-3">Ir para a loja @svg('heroicon-o-arrow-top-right-on-square', 'size-4')</a>
                 <p class="mt-2 text-center text-xs text-soft">Visto {{ \Illuminate\Support\Carbon::parse($best->observed_at)->locale('pt_BR')->diffForHumans() }}. Frete não incluído.</p>
@@ -74,7 +74,7 @@
                         <tr>
                             <td class="px-4 py-3 font-medium"><span class="mr-2 inline-block size-2.5 rounded-full" style="background: {{ $stores[$offer->store]['color'] ?? '#71717a' }}"></span>{{ $stores[$offer->store]['name'] ?? $offer->store }}</td>
                             <td class="px-4 py-3 text-soft">{{ $offer->seller ?? '—' }}</td>
-                            <td class="price px-4 py-3 text-right">{{ $brl($offer->price) }} @if ($loop->first && $offers->count() > 1)<span class="badge ml-1 bg-emerald-950 text-brand">Menor</span>@else<span class="block text-xs font-normal text-soft">{{ $loop->first ? '' : '+ '.$brl($offer->price - $best->price) }}</span>@endif</td>
+                            <td class="price px-4 py-3 text-right">{{ $brl($offer->price) }} @if ($loop->first && $offers->count() > 1)<span class="badge ml-1 bg-brand-dim text-brand">Menor</span>@else<span class="block text-xs font-normal text-soft">{{ $loop->first ? '' : '+ '.$brl($offer->price - $best->price) }}</span>@endif</td>
                             <td class="px-4 py-3 text-right text-soft">{{ $offer->installments ?? '—' }}</td>
                             <td class="px-4 py-3 text-right"><a class="text-brand hover:underline" href="{{ $offer->url }}" target="_blank" rel="noopener nofollow sponsored" aria-label="Ver na {{ $stores[$offer->store]['name'] ?? $offer->store }}">Ver oferta</a></td>
                         </tr>
@@ -89,25 +89,12 @@
         <section class="mt-12">
             <h2 class="heading">Histórico de preços</h2>
             <p class="mt-1 text-sm text-soft">Menor preço à vista por dia em cada loja, registrado por nós.</p>
-            <div class="panel mt-4 p-4">
-                @if (count($history['stores']) > 1)
-                    <ul class="mb-3 flex flex-wrap gap-4 text-sm">@foreach ($history['stores'] as $store)<li class="flex items-center gap-2"><span class="h-0.5 w-4" style="background: {{ $store['color'] }}"></span>{{ $store['name'] }}</li>@endforeach</ul>
-                @endif
-                <div class="relative h-64 sm:h-72"><canvas id="price-history" role="img" aria-label="Gráfico do preço por dia. Os mesmos dados estão na tabela abaixo."></canvas></div>
-                <script type="application/json" id="price-history-data">@json($history)</script>
-                <details class="mt-4 text-sm">
-                    <summary class="text-soft hover:text-ink">Ver em tabela</summary>
-                    <div class="mt-3 max-h-72 overflow-auto"><table class="w-full text-left">
-                        <thead class="text-soft"><tr><th class="py-1 font-medium">Dia</th>@foreach ($history['stores'] as $store)<th class="py-1 text-right font-medium">{{ $store['name'] }}</th>@endforeach</tr></thead>
-                        <tbody>@foreach (array_reverse($history['days'], true) as $index => $day)<tr class="border-t border-line"><td class="py-1">{{ \Illuminate\Support\Carbon::parse($day)->format('d/m/Y') }}</td>@foreach ($history['stores'] as $store)<td class="py-1 text-right tabular-nums">{{ $brl($store['prices'][$index]) }}</td>@endforeach</tr>@endforeach</tbody>
-                    </table></div>
-                </details>
-            </div>
+            @include('site.partials.history')
             @if ($log->isNotEmpty())
                 <ul class="panel mt-4 divide-y divide-line text-sm">
                     @foreach ($log as $event)
                         <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-                            <span @class(['badge', 'bg-emerald-950 text-brand' => $event->type === 'drop', 'bg-amber-950 text-amber-400' => $event->type === 'rise', 'bg-raised text-soft' => $event->type === 'new'])>{{ ['drop' => 'Caiu', 'rise' => 'Subiu', 'new' => 'Novo'][$event->type] }}</span>
+                            <span @class(['badge', 'bg-brand-dim text-brand' => $event->type === 'drop', 'bg-amber-950 text-amber-400' => $event->type === 'rise', 'bg-raised text-soft' => $event->type === 'new'])>{{ ['drop' => 'Caiu', 'rise' => 'Subiu', 'new' => 'Novo'][$event->type] }}</span>
                             <span>{{ $stores[$event->store]['name'] ?? $event->store }}</span>
                             <span class="tabular-nums text-soft">@if ($event->old_price !== null){{ $brl($event->old_price) }} para @endif<strong class="text-ink">{{ $brl($event->new_price) }}</strong></span>
                             <time class="ml-auto text-xs text-soft" datetime="{{ $event->created_at }}">{{ \Illuminate\Support\Carbon::parse($event->created_at)->format('d/m/Y H:i') }}</time>
@@ -120,8 +107,8 @@
 
     @if ($similar->isNotEmpty())
         <section class="mt-12">
-            <h2 class="heading mb-4">Alternativas parecidas</h2>
-            <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">@foreach ($similar as $item) @include('site.partials.card', ['product' => $item]) @endforeach</div>
+            <div class="mb-4 flex items-baseline justify-between gap-4"><h2 class="heading">Alternativas parecidas</h2>@if ($product->model)<a class="text-sm text-brand hover:underline" href="{{ route('site.model', [$category['slug'], $product->model_slug]) }}">Todas as versões de {{ $product->model }}</a>@endif</div>
+            <div class="cards">@foreach ($similar as $item) @include('site.partials.card', ['product' => $item]) @endforeach</div>
         </section>
     @endif
 </div>

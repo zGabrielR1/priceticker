@@ -46,6 +46,7 @@ class DiscoveryTest extends TestCase
         (require database_path('migrations/2026_11_08_010000_generalize_alert_deliveries.php'))->up();
         (require database_path('migrations/2026_11_08_020000_create_discovery_alert_states.php'))->up();
         (require database_path('migrations/2026_12_26_000000_create_comparator_tables.php'))->up();
+        (require database_path('migrations/2026_12_28_000000_add_model_to_catalog_products.php'))->up();
         config(['discovery.alerts.require_discount' => false]);
         DB::table('users')->insert([['id' => 1], ['id' => 2]]);
         config(['discovery.sources' => ['retailer' => ['origin' => 'https://store.example', 'driver' => 'json']]]);

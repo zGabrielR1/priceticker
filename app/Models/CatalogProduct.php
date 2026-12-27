@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $title
  * @property string $category
  * @property ?string $brand
+ * @property ?string $model What versions of different makers have in common.
+ * @property ?string $model_slug
  * @property ?string $image_url
  * @property ?array<string, string> $specs
  * @property ?float $best_price

@@ -65,10 +65,12 @@ class ProductCatalog
                 $row['match_key'] = $eanKey = $row['barcode'] = null;
             }
             if ($id === null) {
+                $model = $this->classifier->model($row['title'], $row['category']);
                 $id = DB::table('catalog_products')->insertGetId([
                     'slug' => Str::limit(Str::slug($row['title']), 100, '').'-'.substr($identity, 0, 8),
                     'match_key' => $row['match_key'],
                     'title' => $row['title'], 'category' => $row['category'],
+                    'model' => $model, 'model_slug' => $model === null ? null : Str::slug($model),
                     'search_text' => self::searchText($row['title'].' '.$row['brand_name']),
                     'brand' => $row['brand_name'],
                     'ean' => $row['barcode'], 'image_url' => $row['image'] ?? null,
