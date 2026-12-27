@@ -31,6 +31,12 @@ class HardwareClassifier
         'Bluecase', 'Multilaser', 'Redragon', 'Rise Mode', 'Husky', 'Goldentec', 'Synex', 'Colorful', 'Supermicro', 'Team Group', 'Netac',
     ];
 
+    /** Chips whose memory sizes differ in price and speed, so each size is a model. */
+    private const array SOLD_IN_TWO_SIZES = [
+        'RTX 5060 Ti', 'RTX 4060 Ti', 'RTX 3080', 'RTX 3060', 'RTX 3050', 'RTX 2060', 'GTX 1650', 'GTX 1060', 'GTX 1050', 'GT 1030', 'GT 730', 'GT 740',
+        'RX 9060 XT', 'RX 7600 XT', 'RX 6500 XT', 'RX 580', 'RX 570', 'RX 560', 'RX 550',
+    ];
+
     /** Other spellings stores use for a brand in the list. */
     private const array SAME_BRAND = ['WD' => 'Western Digital', 'A-DATA' => 'Adata'];
 
@@ -100,13 +106,32 @@ class HardwareClassifier
                 'capacity' => $this->capacity($title),
             ],
             'psu' => [
-                'watts' => $this->find('~(\d{3,4}) ?w(?:atts?)?\b~i', $title, fn (string $watts): string => $watts.' W'),
+                'watts' => $this->find('~(\d{3,4}) ?w(?:atts?)?\b~i', $title, fn (string $watts): string => ltrim($watts, '0').' W'),
                 'rating' => $this->find('~80 ?(?:\+|plus)[ -]*(white|bronze|silver|gold|platinum|titanium)?~i', $title, fn (string $grade): string => trim('80 Plus '.ucfirst(strtolower($grade)))),
             ],
             default => [],
         };
 
         return array_filter($specs, fn (?string $value): bool => $value !== null && $value !== '');
+    }
+
+    /**
+     * The name shared by the versions of every maker, such as "RTX 5060" or "Ryzen 5 5600",
+     * or null when the title does not say it clearly.
+     */
+    public function model(string $title, string $category): ?string
+    {
+        $specs = $this->specs($title, $category);
+
+        return match ($category) {
+            'gpu' => isset($specs['model']) ? $specs['model'].(in_array($specs['model'], self::SOLD_IN_TWO_SIZES, true) && isset($specs['memory']) ? ' '.$specs['memory'] : '') : null,
+            'processor' => $this->processorModel($title),
+            'motherboard' => $specs['chipset'] ?? null,
+            'ram' => isset($specs['ddr'], $specs['capacity']) ? $specs['ddr'].' '.$specs['capacity'].($specs['use'] === 'Notebook' ? ' para notebook' : '') : null,
+            'ssd' => isset($specs['capacity']) ? $specs['type'].' '.$specs['capacity'] : null,
+            'psu' => isset($specs['watts']) ? trim($specs['watts'].' '.($specs['rating'] ?? 'sem selo informado')) : null,
+            default => null,
+        };
     }
 
     /**
@@ -139,9 +164,11 @@ class HardwareClassifier
     private function gpu(string $title): array
     {
         $model = null;
-        if (preg_match('~\b(RTX|GTX|GT|RX|ARC)[ -]?([AB]?\d{3,4})[ -]?(TI SUPER|TI|SUPER|XTX|XT|GRE)?(?![a-z0-9])~iu', $title, $match)) {
+        // Some stores write "GeForce 5070 Ti" and leave the RTX out.
+        $title = (string) preg_replace('~\b(?:geforce|nvidia) (?=[2-5]0[5-9]0\b)~i', 'GeForce RTX ', $title);
+        if (preg_match('~\b(RTX(?: PRO)?|GTX|GT|RX|ARC)[ -]?([AB]?\d{3,4})[ -]?(TI SUPER|TI|SUPER|XTX|XT|GRE)?(?![a-z0-9])~iu', $title, $match)) {
             $suffix = strtoupper($match[3] ?? '');
-            $model = trim(strtoupper($match[1]).' '.strtoupper($match[2]).' '.str_replace(['TI', 'SUPER'], ['Ti', 'Super'], $suffix));
+            $model = trim(str_replace('ARC', 'Arc', strtoupper($match[1])).' '.strtoupper($match[2]).' '.str_replace(['TI', 'SUPER'], ['Ti', 'Super'], $suffix));
         }
 
         return [
@@ -182,6 +209,27 @@ class HardwareClassifier
         ];
     }
 
+    private function processorModel(string $title): ?string
+    {
+        $patterns = [
+            '~\bryzen ?(threadripper(?: pro)?|[3579])(?: pro)?[ -]+(\d{3,4}(?:X3D2?|XT|X|GT|GE|G|F|WX|E)?)(?![a-z0-9])~i' => 'Ryzen ',
+            '~\bultra ?([3579])[ -]+(?:processor )?(\d{3}(?:KF|KS|K|F|T)?)(?![a-z0-9])~i' => 'Core Ultra ',
+            '~\b(i[3579])[ -]*(\d{3,5}(?:KS|KF|K|F|T|XE|X|S)?)(?![a-z0-9ª])~i' => 'Core ',
+            '~\b(athlon|pentium|celeron)(?: gold| dual[- ]core| silver)?[ -]+(G?\d{3,4}[GTE]{0,2})(?![a-z0-9])~i' => '',
+            '~\b(xeon (?:gold|silver|bronze|platinum))[ -]+(\d{4}[A-Z]?)(?![a-z0-9])~i' => '',
+            '~\b(xeon)(?: processor)?[ -]+((?:E\d?[ -])?[EWX]?\d{4}[A-Z]?(?: ?v\d)?)(?![a-z0-9])~i' => '',
+        ];
+        foreach ($patterns as $pattern => $family) {
+            if (preg_match($pattern, $title, $match)) {
+                $line = strtolower($match[1]);
+
+                return $family.(str_starts_with($line, 'i') ? $line : ucwords($line)).($family === 'Core ' ? '-' : ' ').strtoupper(str_replace(' ', '-', $match[2]));
+            }
+        }
+
+        return null;
+    }
+
     private function socket(string $title): ?string
     {
         if (preg_match('~\b(AM[45]|sTR5|sWRX8|TR4)\b~i', $title, $match)) {
@@ -200,7 +248,12 @@ class HardwareClassifier
 
     private function capacity(string $title): ?string
     {
-        return $this->find('~(?<![\d.x])(\d+(?:[.,]\d)? ?[GT]B)(?![a-z/])~i', $title, fn (string $size): string => strtoupper((string) preg_replace('~ ?([GT]B)~i', ' $1', $size)));
+        return $this->find('~(?<![\d.x])(?<!\d,)(\d+(?:[.,]\d{1,2})? ?[GT]B)(?![a-z/])~i', $title, function (string $size): string {
+            $size = strtoupper(ltrim((string) preg_replace(['~ ?([GT]B)~i', '~\.~'], [' $1', ','], $size), '0'));
+
+            // The same drive is sold as 1000 GB, 1024 GB and 1 TB.
+            return (string) preg_replace_callback('~^([1248])0(?:00|24|48|96) GB$~', fn (array $match): string => $match[1].' TB', $size);
+        });
     }
 
     private function find(string $pattern, string $title, callable $format): ?string

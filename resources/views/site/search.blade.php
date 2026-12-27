@@ -10,8 +10,12 @@
     @if ($products->isEmpty())
         <p class="panel mt-6 p-8 text-center text-soft">{{ $term === '' ? 'Digite um modelo, como "RTX 5070".' : 'Nenhum produto encontrado. Tente só o modelo, como "RTX 5070".' }}</p>
     @else
-        <p class="mb-4 mt-6 text-sm text-soft">{{ $products->total() }} produtos</p>
-        <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">@foreach ($products as $product) @include('site.partials.card') @endforeach</div>
+        @if ($models->isNotEmpty())
+            <h2 class="mb-3 mt-8 font-display font-semibold">Modelos</h2>
+            <div class="cards">@foreach ($models as $group) @include('site.partials.model-card') @endforeach</div>
+        @endif
+        <p class="mb-4 mt-8 text-sm text-soft">{{ $products->total() }} produtos</p>
+        <div class="cards">@foreach ($products as $product) @include('site.partials.card') @endforeach</div>
         {{ $products->links('site.partials.pagination') }}
     @endif
 </div>

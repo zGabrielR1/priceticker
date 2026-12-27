@@ -7,7 +7,7 @@
     @if ($products->isEmpty())
         <p class="panel p-8 text-center text-soft">Nenhuma queda relevante agora. Um produto só aparece aqui depois de {{ config('comparator.alerts.min_history_days') }} dias de histórico.</p>
     @else
-        <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">@foreach ($products as $product) @include('site.partials.card') @endforeach</div>
+        <div class="cards">@foreach ($products as $product) @include('site.partials.card') @endforeach</div>
     @endif
 </div>
 @endsection

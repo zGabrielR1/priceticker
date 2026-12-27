@@ -100,7 +100,13 @@ Marketplace offers need rules before they go in: show the seller, separate new f
 
 Items 1 (recording errors), 2 and 3 below, and item 6. Webcontinental, Infostore and Americanas were added; Americanas also carries offers sold by Magazine Luiza. A real read from the user's PC gave 3,989 products in 6 stores, and the 480/500 GB filter went from 5 to 111. Still open: whether KaBuM answers Render. Look at `stores.kabum.error` in `/health/discovery` after the deploy.
 
-## Order for next session
+## Layout done on 2026-12-27
+
+Topics 1, 2, 5 and 6 of the table above: model pages, comparison, look and home page. Also seen that day: the product page has a photo and price box, then tabs for stores, history and specs; a chip page repeats the category layout with the maker, colour and clock as filters.
+
+Still open: the 0 to 100 score (needs weeks of history), sorting by instalment price (only KaBuM states a total), light mode, ready-made duels, SSD SATA and SSD NVMe as separate categories.
+
+## Order for next session (written before the work above)
 
 1. Record poll errors, then get KaBuM working in production.
 2. Read all KaBuM pages, add NVMe and hard disks, split storage types, merge brand names.

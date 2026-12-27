@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Site;
 use App\Http\Controllers\Controller;
 use App\Models\CatalogProduct;
 use App\Models\Favorite;
+use App\Services\Comparator\ModelListing;
 use App\Services\Comparator\ProductCatalog;
 use App\Services\Comparator\ProductListing;
 use App\Services\Comparator\ProductReport;
@@ -17,6 +18,8 @@ use Illuminate\View\View;
 
 class CatalogController extends Controller
 {
+    public const int COMPARE_LIMIT = 4;
+
     public function __construct(private ProductListing $listing) {}
 
     public function home(): View
@@ -30,7 +33,8 @@ class CatalogController extends Controller
 
         return view('site.home', $data + [
             'events' => $this->listing->recentEvents(16),
-            'compare' => $this->listing->widestSpread(8),
+            'models' => $this->listing->popularModels(8),
+            'compare' => $this->listing->widestSpread(4),
             'deals' => $this->listing->topDrops(4),
             'favoriteIds' => $this->favoriteIds(),
         ]);
@@ -38,10 +42,25 @@ class CatalogController extends Controller
 
     public function category(Request $request, string $category): View
     {
-        $key = collect(config('comparator.categories'))->search(fn (array $item): bool => $item['slug'] === $category);
-        abort_if($key === false, 404);
+        return view('site.category', $this->listing->category($this->categoryKey($category), $request->query()) + ['model' => null, 'favoriteIds' => $this->favoriteIds()]);
+    }
 
-        return view('site.category', $this->listing->category((string) $key, $request->query()) + ['favoriteIds' => $this->favoriteIds()]);
+    /** Every version of one model, such as all RTX 5060 cards. */
+    public function model(Request $request, ModelListing $models, string $category, string $model): View
+    {
+        $key = $this->categoryKey($category);
+        $summary = $models->summary($key, $model);
+        abort_if($summary === null, 404);
+
+        return view('site.category', $this->listing->category($key, $request->query(), $model) + ['model' => $summary + ['slug' => $model], 'favoriteIds' => $this->favoriteIds()]);
+    }
+
+    public function compare(Request $request): View
+    {
+        $slugs = $request->query('p', '');
+        $products = $this->listing->picked(is_string($slugs) ? array_slice(array_unique(array_filter(explode(',', $slugs))), 0, self::COMPARE_LIMIT) : []);
+
+        return view('site.compare', ['products' => $products, 'category' => config('comparator.categories.'.$products->first()?->category)]);
     }
 
     public function deals(): View
@@ -56,6 +75,7 @@ class CatalogController extends Controller
         return view('site.search', [
             'term' => $term,
             'products' => $this->listing->search($term)->paginate(24)->withQueryString(),
+            'models' => $request->integer('page', 1) > 1 ? collect() : $this->listing->searchModels($term, 4),
             'favoriteIds' => $this->favoriteIds(),
         ]);
     }
@@ -89,6 +109,14 @@ class CatalogController extends Controller
             'favorite' => auth()->check() ? Favorite::query()->where('user_id', auth()->id())->where('product_id', $product->id)->first() : null,
             'favoriteIds' => $this->favoriteIds(),
         ]);
+    }
+
+    private function categoryKey(string $slug): string
+    {
+        $key = collect(config('comparator.categories'))->search(fn (array $item): bool => $item['slug'] === $slug);
+        abort_if($key === false, 404);
+
+        return (string) $key;
     }
 
     private function term(Request $request): string

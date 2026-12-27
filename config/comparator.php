@@ -11,24 +11,25 @@ return [
         'casasbahia' => ['name' => 'Casas Bahia', 'color' => '#2bb3c0'],
     ],
 
-    // `facets` are the spec filters of the category page, in display order.
+    // `facets` are the spec filters of the category page, in display order. With `by_model`
+    // the page opens on models (RTX 5060) and each one leads to its versions.
     'categories' => [
-        'gpu' => ['slug' => 'placas-de-video', 'name' => 'Placas de Vídeo', 'icon' => 'heroicon-o-tv',
+        'gpu' => ['slug' => 'placas-de-video', 'by_model' => true, 'name' => 'Placas de Vídeo', 'icon' => 'heroicon-o-tv',
             'intro' => 'GPUs NVIDIA, AMD e Intel para jogar e criar',
             'facets' => ['maker' => 'Ecossistema', 'model' => 'Modelo da GPU', 'memory' => 'Memória VRAM']],
-        'processor' => ['slug' => 'processadores', 'name' => 'Processadores', 'icon' => 'heroicon-o-cpu-chip',
+        'processor' => ['slug' => 'processadores', 'by_model' => true, 'name' => 'Processadores', 'icon' => 'heroicon-o-cpu-chip',
             'intro' => 'Intel Core e AMD Ryzen para qualquer orçamento',
             'facets' => ['maker' => 'Ecossistema', 'family' => 'Família', 'socket' => 'Soquete']],
-        'motherboard' => ['slug' => 'placas-mae', 'name' => 'Placas-Mãe', 'icon' => 'heroicon-o-squares-2x2',
+        'motherboard' => ['slug' => 'placas-mae', 'by_model' => false, 'name' => 'Placas-Mãe', 'icon' => 'heroicon-o-squares-2x2',
             'intro' => 'Placas AM4, AM5 e LGA, com DDR4 ou DDR5',
             'facets' => ['socket' => 'Soquete', 'chipset' => 'Chipset', 'ddr' => 'Tipo de memória']],
-        'ram' => ['slug' => 'memoria-ram', 'name' => 'Memória RAM', 'icon' => 'heroicon-o-queue-list',
+        'ram' => ['slug' => 'memoria-ram', 'by_model' => false, 'name' => 'Memória RAM', 'icon' => 'heroicon-o-queue-list',
             'intro' => 'Módulos e kits para desktop e notebook',
             'facets' => ['ddr' => 'Tipo de memória', 'capacity' => 'Capacidade', 'use' => 'Uso']],
-        'ssd' => ['slug' => 'armazenamento', 'name' => 'Armazenamento', 'icon' => 'heroicon-o-circle-stack',
+        'ssd' => ['slug' => 'armazenamento', 'by_model' => false, 'name' => 'Armazenamento', 'icon' => 'heroicon-o-circle-stack',
             'intro' => 'SSDs NVMe e SATA e discos rígidos',
             'facets' => ['type' => 'Tipo', 'capacity' => 'Capacidade']],
-        'psu' => ['slug' => 'fontes', 'name' => 'Fontes', 'icon' => 'heroicon-o-bolt',
+        'psu' => ['slug' => 'fontes', 'by_model' => false, 'name' => 'Fontes', 'icon' => 'heroicon-o-bolt',
             'intro' => 'Fontes ATX com e sem certificação 80 Plus',
             'facets' => ['watts' => 'Potência', 'rating' => 'Certificação']],
     ],

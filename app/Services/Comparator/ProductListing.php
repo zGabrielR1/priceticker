@@ -15,6 +15,8 @@ use stdClass;
 /** The product lists of the public pages. */
 class ProductListing
 {
+    public function __construct(private ModelListing $models) {}
+
     public const array SORTS = [
         'relevancia' => 'Relevância', 'menor-preco' => 'Menor preço', 'maior-preco' => 'Maior preço',
         'maior-queda' => 'Maior queda', 'mais-lojas' => 'Mais lojas',
@@ -24,11 +26,15 @@ class ProductListing
 
     /**
      * @param  array<string, mixed>  $query  The raw query string.
+     * @param  ?string  $model  Only the versions of this model.
      * @return array<string, mixed>
      */
-    public function category(string $key, array $query): array
+    public function category(string $key, array $query, ?string $model = null): array
     {
         $category = config('comparator.categories.'.$key);
+        $view = $query['ver'] ?? null;
+        $byModel = $model === null && ($view === 'modelos' || ($view !== 'produtos' && $category['by_model']));
+        $term = is_string($query['q'] ?? null) ? mb_substr(trim($query['q']), 0, 80) : '';
         $labels = $category['facets'] + ['brand' => 'Marca', 'store' => 'Loja'];
         $selected = [];
         foreach (array_keys($labels) as $facet) {
@@ -37,10 +43,13 @@ class ProductListing
         }
         $min = $this->price($query['min'] ?? null);
         $max = $this->price($query['max'] ?? null);
-        $sort = is_string($query['ordem'] ?? null) && isset(self::SORTS[$query['ordem']]) ? $query['ordem'] : 'relevancia';
+        $sort = is_string($query['ordem'] ?? null) && isset(self::SORTS[$query['ordem']]) ? $query['ordem'] : ($model === null ? 'relevancia' : 'menor-preco');
         $perPage = in_array((int) (is_scalar($query['por'] ?? null) ? $query['por'] : 0), self::PER_PAGE, true) ? (int) $query['por'] : self::PER_PAGE[0];
 
-        $products = $this->inStock()->where('category', $key);
+        $products = $this->inStock()->where('category', $key)->when($model !== null, fn (Builder $builder) => $builder->where('model_slug', $model));
+        if ($term !== '') {
+            $this->matching($products, $term);
+        }
         foreach (array_filter($selected) as $facet => $values) {
             match ($facet) {
                 'brand' => $products->whereIn('brand', $values),
@@ -54,20 +63,62 @@ class ProductListing
         }
         $products->when($min !== null, fn (Builder $builder) => $builder->where('best_price', '>=', $min))
             ->when($max !== null, fn (Builder $builder) => $builder->where('best_price', '<=', $max));
-        $this->sort($products, $sort);
+        if (! $byModel) {
+            $this->sort($products, $sort);
+        }
 
         return [
             'key' => $key, 'category' => $category, 'labels' => $labels, 'selected' => $selected,
-            'facets' => $this->facets($key, array_keys($category['facets'])),
+            'facets' => $this->facets($key, array_keys($category['facets']), $model), 'term' => $term, 'byModel' => $byModel,
             'min' => $min, 'max' => $max, 'sort' => $sort, 'perPage' => $perPage,
-            'products' => $products->paginate($perPage)->withQueryString(),
+            'products' => $byModel ? $this->models->paginate($products, $sort, $perPage) : $products->paginate($perPage)->withQueryString(),
         ];
     }
 
     /** @return Builder<CatalogProduct> */
     public function search(string $term): Builder
     {
-        $products = $this->inStock();
+        return $this->matching($this->inStock(), $term)->orderByDesc('stores_count')->orderByDesc('views')->orderBy('id');
+    }
+
+    /**
+     * The models a search finds, when it finds several versions of one.
+     *
+     * @return SupportCollection<int, stdClass>
+     */
+    public function searchModels(string $term, int $limit): SupportCollection
+    {
+        return $this->models->top($this->matching($this->inStock(), $term), $limit);
+    }
+
+    /** @return SupportCollection<int, stdClass> */
+    public function popularModels(int $limit): SupportCollection
+    {
+        $categories = array_keys(array_filter(config('comparator.categories'), fn (array $category): bool => $category['by_model']));
+
+        return $this->models->top($this->inStock()->whereIn('category', $categories), $limit);
+    }
+
+    /**
+     * Products picked for a side by side comparison, in the order they were picked.
+     *
+     * @param  array<int, string>  $slugs
+     * @return Collection<int, CatalogProduct>
+     */
+    public function picked(array $slugs): Collection
+    {
+        $products = CatalogProduct::query()->whereIn('slug', $slugs)->get()->sortBy(fn (CatalogProduct $product): int => (int) array_search($product->slug, $slugs, true))->values();
+
+        // Specs of different categories have nothing to compare.
+        return $products->where('category', $products->first()?->category)->values();
+    }
+
+    /**
+     * @param  Builder<CatalogProduct>  $products
+     * @return Builder<CatalogProduct>
+     */
+    private function matching(Builder $products, string $term): Builder
+    {
         // Only plain characters stay, so a term cannot carry LIKE wildcards.
         $words = preg_split('~[^a-z0-9./+-]+~', Str::lower(Str::ascii($term)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         if ($words === []) {
@@ -77,7 +128,7 @@ class ProductListing
             $products->where('search_text', 'like', '%'.$word.'%');
         }
 
-        return $products->orderByDesc('stores_count')->orderByDesc('views')->orderBy('id');
+        return $products;
     }
 
     /**
@@ -171,11 +222,11 @@ class ProductListing
      * @param  array<int, string>  $specs
      * @return array<string, array<string, int>>
      */
-    private function facets(string $key, array $specs): array
+    private function facets(string $key, array $specs, ?string $model): array
     {
-        return Cache::remember('site:facets:'.$key, 600, function () use ($key, $specs): array {
+        return Cache::remember('site:facets:'.$key.':'.$model, 600, function () use ($key, $specs, $model): array {
             $facets = array_fill_keys([...$specs, 'brand'], []);
-            foreach ($this->inStock()->where('category', $key)->get(['brand', 'specs']) as $product) {
+            foreach ($this->inStock()->where('category', $key)->when($model !== null, fn (Builder $builder) => $builder->where('model_slug', $model))->get(['brand', 'specs']) as $product) {
                 foreach (($product->specs ?? []) + ['brand' => $product->brand] as $facet => $value) {
                     if (isset($facets[$facet]) && filled($value)) {
                         $facets[$facet][$value] = ($facets[$facet][$value] ?? 0) + 1;
@@ -190,10 +241,11 @@ class ProductListing
                 $facets[$facet] = array_slice($values, 0, 40, true);
             }
             $facets['store'] = DB::table('discovery_offers')->join('catalog_products', 'catalog_products.id', '=', 'discovery_offers.product_id')
-                ->where('catalog_products.category', $key)->where('available', true)->whereNotNull('catalog_products.best_price')
+                ->where('catalog_products.category', $key)->when($model !== null, fn (QueryBuilder $builder) => $builder->where('catalog_products.model_slug', $model))->where('available', true)->whereNotNull('catalog_products.best_price')
                 ->groupBy('store')->selectRaw('store, count(distinct product_id) as total')->orderByDesc('total')->pluck('total', 'store')->map(fn (int|string $total): int => (int) $total)->all();
 
-            return $facets;
+            // Every version of a model shares some values, and those filter nothing.
+            return $model === null ? $facets : array_filter($facets, fn (array $values): bool => count($values) > 1);
         });
     }
 

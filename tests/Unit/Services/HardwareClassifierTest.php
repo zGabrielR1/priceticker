@@ -73,6 +73,35 @@ class HardwareClassifierTest extends TestCase
         ];
     }
 
+    #[DataProvider('models')]
+    public function test_model(string $title, string $category, ?string $model): void
+    {
+        $this->assertSame($model, (new HardwareClassifier)->model($title, $category));
+    }
+
+    public static function models(): array
+    {
+        return [
+            ['Placa de Vídeo MSI GeForce RTX 5070 Ti 16GB GDDR7', 'gpu', 'RTX 5070 Ti'],
+            ['Placa De Video Galax Geforce 5070 Ti 1-click Oc 2x, 16gb', 'gpu', 'RTX 5070 Ti'],
+            ['Placa de Vídeo Zotac RTX 5060 Ti 8GB', 'gpu', 'RTX 5060 Ti 8 GB'],
+            ['Placa de vídeo NVIDIA Quadro RTX PRO 4500 Blackwell 32GB', 'gpu', 'RTX PRO 4500'],
+            ['Placa de Vídeo Radeon', 'gpu', null],
+            ['Processador AMD Ryzen 7 7800X3D, AM5', 'processor', 'Ryzen 7 7800X3D'],
+            ['Processador AMD Ryzen 5 PRO 5650G', 'processor', 'Ryzen 5 5650G'],
+            ['Processador Intel Core i5 12400F LGA1700', 'processor', 'Core i5-12400F'],
+            ['Processador Intel Core Ultra 7 265K', 'processor', 'Core Ultra 7 265K'],
+            ['Processador Intel Xeon E5-2680 V4', 'processor', 'Xeon E5-2680-V4'],
+            ['Processador Intel Core i5 12ª Geração', 'processor', null],
+            ['Placa-Mãe Gigabyte B650M DS3H AM5', 'motherboard', 'B650'],
+            ['Memória Kingston 08GB DDR4 Notebook', 'ram', 'DDR4 8 GB para notebook'],
+            ['SSD Kingston DC600M 1.92TB SATA', 'ssd', 'SSD SATA 1,92 TB'],
+            ['SSD Kingston NV3 1000GB NVMe', 'ssd', 'SSD NVMe 1 TB'],
+            ['Fonte Corsair 650W 80 Plus Bronze', 'psu', '650 W 80 Plus Bronze'],
+            ['Fonte Knup 500W', 'psu', '500 W sem selo informado'],
+        ];
+    }
+
     public function test_specs(): void
     {
         $classifier = new HardwareClassifier;

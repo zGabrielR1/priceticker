@@ -13,6 +13,8 @@ Route::get('manifest.json', ManifestController::class);
 // The public comparator. Controllers, not closures: route:cache runs on every boot.
 Route::get('/', [CatalogController::class, 'home'])->name('home');
 Route::get('/categoria/{category}', [CatalogController::class, 'category'])->name('site.category');
+Route::get('/categoria/{category}/{model}', [CatalogController::class, 'model'])->name('site.model');
+Route::get('/comparar', [CatalogController::class, 'compare'])->name('site.compare');
 Route::get('/produto/{product}', [CatalogController::class, 'product'])->name('site.product');
 Route::get('/ofertas', [CatalogController::class, 'deals'])->name('site.deals');
 Route::get('/busca', [CatalogController::class, 'search'])->name('site.search');

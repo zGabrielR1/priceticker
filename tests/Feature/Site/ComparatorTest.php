@@ -172,6 +172,38 @@ class ComparatorTest extends TestCase
         $this->get('/guias/nada')->assertNotFound();
     }
 
+    public function test_a_model_groups_the_versions_of_every_maker(): void
+    {
+        $this->ingest('waz-gpu', '1', 2500, 'Placa de Vídeo Zotac RTX 5060 8GB Twin Edge');
+        $this->ingest('ibyte-gpu', '2', 2400, 'Placa de Vídeo Galax RTX 5060 8GB 1-Click');
+        $this->ingest('waz-gpu', '3', 9000, 'Placa de Vídeo MSI RTX 5080 16GB Ventus');
+        [$zotac, $galax, $msi] = CatalogProduct::orderBy('id')->get();
+        $this->assertSame('rtx-5060', $zotac->model_slug);
+
+        $this->get('/categoria/placas-de-video')->assertOk()->assertSee('2 modelos')->assertSee('Ver 2 versões')->assertSee('R$ 2.400,00')->assertDontSee('Zotac RTX 5060');
+        $this->get('/categoria/placas-de-video?store[]=waz')->assertOk()->assertSee('R$ 2.500,00')->assertDontSee('R$ 2.400,00');
+        $this->get('/categoria/placas-de-video?ver=produtos&q=twin')->assertOk()->assertSee('1 produto')->assertSee('Zotac RTX 5060')->assertDontSee('Galax RTX 5060');
+        $this->get('/categoria/placas-de-video?ver[]=x&q[]=y&ordem=maior-preco')->assertOk();
+        $this->get('/categoria/placas-de-video/rtx-5060')->assertOk()->assertSee('2 versões à venda, de 2 marcas')
+            ->assertSeeInOrder(['Galax RTX 5060 8GB 1-Click', 'Zotac RTX 5060 8GB Twin Edge'])->assertDontSee('RTX 5080 16GB');
+        $this->get('/categoria/placas-de-video/rtx-9999')->assertNotFound();
+        $this->get('/categoria/processadores/rtx-5060')->assertNotFound();
+        $this->get('/busca?q=rtx5060')->assertOk()->assertSee('Ver 2 versões');
+
+        $this->get('/comparar?p='.$zotac->slug.','.$galax->slug)->assertOk()->assertSee('O mais barato hoje é')->assertDontSee($msi->title);
+        foreach (['/comparar', '/comparar?p[]=x', '/comparar?p='.$zotac->slug] as $url) {
+            $this->get($url)->assertOk()->assertSee('Escolha de 2 a 4 produtos');
+        }
+    }
+
+    public function test_the_other_categories_open_on_products(): void
+    {
+        $this->ingest('waz-ssd', '1', 430, 'SSD Husky, 480GB, SATA III');
+        $this->ingest('waz-ssd', '2', 440, 'SSD Kingston, 480GB, SATA III');
+        $this->get('/categoria/armazenamento?capacity[]=480 GB')->assertOk()->assertSee('2 produtos')->assertSee('SSD Husky');
+        $this->get('/categoria/armazenamento?ver=modelos')->assertOk()->assertSee('1 modelo')->assertSee('SSD SATA 480 GB');
+    }
+
     public function test_store_titles_are_escaped(): void
     {
         $this->kabum(700, 'Processador AMD Ryzen <script>alert(1)</script>');
@@ -248,6 +280,16 @@ class ComparatorTest extends TestCase
         (require database_path('migrations/2026_12_27_000000_reread_product_specs.php'))->up();
         $product = CatalogProduct::sole();
         $this->assertSame(['Adata', 'SSD externo', '500 GB'], [$product->brand, $product->specs['type'], $product->specs['capacity']]);
+    }
+
+    public function test_old_products_get_their_model(): void
+    {
+        $this->kabum(700);
+        $migration = require database_path('migrations/2026_12_28_000000_add_model_to_catalog_products.php');
+        $migration->down();
+        $migration->up();
+        $product = CatalogProduct::sole();
+        $this->assertSame(['Ryzen 5 5500', 'ryzen-5-5500', 700.0], [$product->model, $product->model_slug, $product->best_price]);
     }
 
     private function alert(): void
