@@ -5,7 +5,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
+    @auth<meta name="csrf-token" content="{{ csrf_token() }}">@endauth
+
     <meta name="theme-color" content="#111111">
     <title>@hasSection('title')@yield('title') | {{ config('app.name') }}@else{{ config('app.name') }} | Compare preços de hardware @endif</title>
     <meta name="description" content="@yield('description', 'Compare preços de hardware em lojas do Brasil, veja o histórico real e receba um aviso quando o preço cair de verdade.')">

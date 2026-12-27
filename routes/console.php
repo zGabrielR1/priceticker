@@ -14,4 +14,8 @@ Schedule::command('discovery:deliver-push')->everyMinute()->withoutOverlapping(5
 
 // The scheduler runs due commands one after another. Poll last, so a slow retailer
 // cannot hold back pending alerts or the delivery heartbeat.
-Schedule::command('discovery:poll')->everyMinute()->withoutOverlapping(10);
+// During a deploy the old server is stopped in the middle of a run and leaves its lock
+// behind. Each server has its own lock, so the new one does not wait for that one to
+// expire. Both may read the same source for a moment, which only repeats its prices.
+Schedule::command('discovery:poll')->everyMinute()->withoutOverlapping(10)
+    ->createMutexNameUsing('schedule-discovery-poll-'.gethostname());

@@ -182,7 +182,7 @@ class ProductListing
      */
     public function storeNames(): array
     {
-        $active = Cache::remember('site:stores', 600, fn (): array => DB::table('catalog_products')->join('discovery_offers', 'discovery_offers.product_id', '=', 'catalog_products.id')
+        $active = Cache::store(config()->string('comparator.pages.store'))->remember('site:stores', 600, fn (): array => DB::table('catalog_products')->join('discovery_offers', 'discovery_offers.product_id', '=', 'catalog_products.id')
             ->whereNotNull('catalog_products.best_price')->where('discovery_offers.available', true)
             ->where('discovery_offers.observed_at', '>=', now()->subHours(config()->integer('comparator.offer_ttl_hours')))
             ->distinct()->pluck('discovery_offers.store')->all());
@@ -224,7 +224,7 @@ class ProductListing
      */
     private function facets(string $key, array $specs, ?string $model): array
     {
-        return Cache::remember('site:facets:'.$key.':'.$model, 600, function () use ($key, $specs, $model): array {
+        return Cache::store(config()->string('comparator.pages.store'))->remember('site:facets:'.$key.':'.$model, 600, function () use ($key, $specs, $model): array {
             $facets = array_fill_keys([...$specs, 'brand'], []);
             foreach ($this->inStock()->where('category', $key)->when($model !== null, fn (Builder $builder) => $builder->where('model_slug', $model))->get(['brand', 'specs']) as $product) {
                 foreach (($product->specs ?? []) + ['brand' => $product->brand] as $facet => $value) {

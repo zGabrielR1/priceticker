@@ -24,7 +24,7 @@ class CatalogController extends Controller
 
     public function home(): View
     {
-        $data = Cache::remember('site:home', 120, fn (): array => [
+        $data = Cache::store(config()->string('comparator.pages.store'))->remember('site:home', 120, fn (): array => [
             'products' => CatalogProduct::query()->whereNotNull('best_price')->count(),
             'compared' => CatalogProduct::query()->where('stores_count', '>', 1)->count(),
             'changes' => DB::table('price_events')->where('created_at', '>=', now()->subDay())->where('type', '!=', 'new')->count(),
