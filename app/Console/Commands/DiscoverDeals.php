@@ -4,12 +4,14 @@ namespace App\Console\Commands;
 
 use App\Services\Comparator\ProductCatalog;
 use App\Services\Discovery\CatalogAdapter;
+use App\Services\Discovery\CatalogHttpException;
 use App\Services\Discovery\DiscoveryIngestor;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
@@ -83,7 +85,10 @@ class DiscoverDeals extends Command
             $failures = min(6, (int) Cache::get('discovery:failures:'.$id, 0) + 1);
             Cache::put('discovery:failures:'.$id, $failures, now()->addDay());
             Cache::put('discovery:due:'.$id, true, min(3600, 60 * (2 ** $failures)));
-            Cache::put('discovery:status:'.$id, ['checked_at' => now()->toIso8601String(), 'healthy' => false], now()->addDays(7));
+            // The scheduler discards the output, so the cause is kept in the status and the log.
+            $error = $e instanceof CatalogHttpException ? 'HTTP '.$e->getCode() : class_basename($e);
+            Cache::put('discovery:status:'.$id, ['checked_at' => now()->toIso8601String(), 'healthy' => false, 'error' => $error], now()->addDays(7));
+            Log::warning('Store catalog not read', ['source' => $id, 'error' => mb_substr($e->getMessage(), 0, 500)]);
             $this->error($id.': '.$e->getMessage());
 
             return false;
@@ -98,7 +103,7 @@ class DiscoverDeals extends Command
             'User-Agent' => config('app.name', 'PriceTicker').'/'.config('app.version', 'dev'),
         ])->acceptJson()->timeout(20)->withoutRedirecting()->get($url);
         if (! $response->successful()) {
-            throw new RuntimeException('Catalog HTTP '.$response->status());
+            throw new CatalogHttpException('Catalog HTTP '.$response->status(), $response->status());
         }
         if (strlen($response->body()) > self::MAX_BYTES) {
             throw new RuntimeException('Catalog exceeds 5 MB budget');

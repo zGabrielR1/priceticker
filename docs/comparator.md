@@ -10,7 +10,9 @@ The public site at `/` compares hardware prices between Brazilian stores. The ad
 - Two stores share a product only when the title has the same part number, or the barcode is the same. Without either, the product stays on its own.
 - Discounts compare with the median of the last 30 days that this site recorded. Store list prices are never used.
 
-To add a store on VTEX, add a line to `$vtex` in the sources file and a name and colour in `config/comparator.php`.
+To add a store on VTEX, check that its robots.txt allows it, then add a line to `$vtex` in the sources file and a name and colour in `config/comparator.php`. An `optional` store does not make the health check fail when it goes silent.
+
+`/health/discovery` lists each store with its fresh sources and the last error, such as `HTTP 403`. The full message is in the log.
 
 ## Alerts
 

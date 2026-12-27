@@ -5,6 +5,9 @@ return [
         'kabum' => ['name' => 'KaBuM!', 'color' => '#d95926'],
         'waz' => ['name' => 'Waz', 'color' => '#3987e5'],
         'ibyte' => ['name' => 'Ibyte', 'color' => '#199e70'],
+        'webcontinental' => ['name' => 'Webcontinental', 'color' => '#a06ee1'],
+        'infostore' => ['name' => 'Infostore', 'color' => '#c79a1c'],
+        'americanas' => ['name' => 'Americanas', 'color' => '#d64a73'],
     ],
 
     // `facets` are the spec filters of the category page, in display order.

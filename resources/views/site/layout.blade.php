@@ -1,4 +1,5 @@
 @php($categories = config('comparator.categories'))
+@php($storeNames = app(\App\Services\Comparator\ProductListing::class)->storeNames())
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -64,7 +65,7 @@
 
 <footer class="border-t border-line py-8 text-sm text-soft">
     <div class="wrap flex flex-col gap-3 sm:flex-row sm:justify-between">
-        <p class="max-w-2xl">Os preços vêm das lojas {{ collect(config('comparator.stores'))->pluck('name')->join(', ', ' e ') }} e podem mudar a qualquer momento. Frete não incluído. Confirme o valor na loja antes de comprar.</p>
+        <p class="max-w-2xl">@if ($storeNames)Os preços vêm das lojas {{ collect($storeNames)->join(', ', ' e ') }} e podem mudar a qualquer momento. @endif Frete não incluído. Confirme o valor na loja antes de comprar.</p>
         <p class="flex gap-4"><a class="hover:text-ink" href="{{ route('site.guides') }}">Guias</a><a class="hover:text-ink" href="{{ route('site.deals') }}">Maiores quedas</a></p>
     </div>
 </footer>

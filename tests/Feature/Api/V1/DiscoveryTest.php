@@ -526,6 +526,7 @@ class DiscoveryTest extends TestCase
         Http::fake(['*' => Http::response('blocked', 429)]);
         $this->artisan('discovery:poll')->assertFailed();
         $this->assertFalse(Cache::get('discovery:status:retailer')['healthy']);
+        $this->assertSame('HTTP 429', Cache::get('discovery:status:retailer')['error']);
         $this->artisan('discovery:poll')->assertSuccessful();
         Http::assertSentCount(1);
     }

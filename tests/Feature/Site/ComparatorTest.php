@@ -230,9 +230,26 @@ class ComparatorTest extends TestCase
         foreach (['kabum-gpu', 'waz-gpu'] as $source) {
             Cache::put('discovery:status:'.$source, ['healthy' => true, 'checked_at' => now()->toIso8601String()]);
         }
-        $this->getJson('/health/discovery')->assertStatus(503);
+        Cache::put('discovery:status:ibyte-gpu', ['healthy' => false, 'error' => 'HTTP 403', 'checked_at' => now()->toIso8601String()]);
+        $this->getJson('/health/discovery')->assertStatus(503)->assertJsonPath('stores.ibyte.error', 'HTTP 403');
+        // The optional stores stay silent here, and that is not an outage.
         Cache::put('discovery:status:ibyte-gpu', ['healthy' => true, 'checked_at' => now()->toIso8601String()]);
-        $this->getJson('/health/discovery')->assertOk();
+        $this->getJson('/health/discovery')->assertOk()->assertJsonPath('stores.americanas.fresh', 0);
+    }
+
+    public function test_the_footer_names_only_stores_with_prices(): void
+    {
+        $this->waz(650, self::TITLE);
+        $this->get('/')->assertOk()->assertSee('Os preços vêm das lojas Waz e podem mudar');
+    }
+
+    public function test_old_products_get_the_new_specs(): void
+    {
+        $this->kabum(700);
+        CatalogProduct::query()->update(['title' => 'SSD Externo 500GB USB-C', 'category' => 'ssd', 'brand' => 'A-DATA', 'specs' => ['type' => 'SSD SATA']]);
+        (require database_path('migrations/2026_12_27_000000_reread_product_specs.php'))->up();
+        $product = CatalogProduct::sole();
+        $this->assertSame(['Adata', 'SSD externo', '500 GB'], [$product->brand, $product->specs['type'], $product->specs['capacity']]);
     }
 
     private function alert(): void

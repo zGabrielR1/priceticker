@@ -15,18 +15,24 @@ class HardwareClassifier
         'processor' => ['~^(?:processador|cpu)\b~iu', '~ryzen|core|intel|amd|athlon|pentium|celeron|xeon|epyc|threadripper~iu'],
         'motherboard' => ['~^(?:placa[- ]?m[aã]e|motherboard)~iu', '~.~'],
         'ram' => ['~^(?:kit (?:de )?)?(?:mem[oó]ria|m[oó]dulo de mem[oó]ria)~iu', '~ddr ?[2-6]~iu'],
-        'ssd' => ['~^(?:hd )?(?:ssd|hd|disco r[ií]gido|disco s[oó]lido)\b~iu', '~\d ?[gt]b~iu'],
+        'ssd' => ['~^(?:hd )?(?:ssd|hd|nvme|disco r[ií]gido|disco s[oó]lido)\b~iu', '~\d ?[gt]b~iu'],
         'psu' => ['~^fonte\b~iu', '~\d{3,4} ?w~iu'],
     ];
 
-    private const string NOT_A_COMPONENT = '~\b(?:gaveta|case|adaptador|enclosure|dock|riser|notebook gamer|computador|pc gamer|carregador|estabilizador|colmeia|cart[aã]o|pen ?drive)\b~iu';
+    private const string NOT_A_COMPONENT = '~\b(?:gaveta|case|adaptador|enclosure|dock|riser|notebook gamer|computador|pc gamer|carregador|estabilizador|colmeia|cart[aã]o|pen ?drive|usad[oa]|seminov[oa]|recondicionad[oa]|refurbished)\b~iu';
+
+    private const string PORTABLE = '~extern[oa]|port[aá]til|portable|\busb\b~iu';
 
     private const array BRANDS = [
         'ASRock', 'ASUS', 'Gigabyte', 'MSI', 'Galax', 'Zotac', 'Palit', 'PNY', 'PCYes', 'Inno3D', 'Gainward', 'Sapphire',
         'PowerColor', 'XFX', 'Biostar', 'Intel', 'AMD', 'Corsair', 'Kingston', 'Crucial', 'Samsung', 'Western Digital', 'WD',
-        'Seagate', 'Adata', 'XPG', 'G.Skill', 'Patriot', 'Lexar', 'Hikvision', 'SanDisk', 'Toshiba', 'Cooler Master',
-        'Redragon', 'Rise Mode', 'Husky', 'Goldentec', 'Synex', 'Colorful', 'Supermicro', 'Team Group', 'Netac',
+        'Seagate', 'Adata', 'A-DATA', 'XPG', 'G.Skill', 'Patriot', 'Lexar', 'Hikvision', 'SanDisk', 'Toshiba', 'Cooler Master',
+        'SK Hynix', 'Micron', 'Synology', 'Hiksemi', 'KingDian', 'Keepdata', 'Up Gamer', 'Hawking', 'OxyBR', 'Rhadium', 'Afox',
+        'Bluecase', 'Multilaser', 'Redragon', 'Rise Mode', 'Husky', 'Goldentec', 'Synex', 'Colorful', 'Supermicro', 'Team Group', 'Netac',
     ];
+
+    /** Other spellings stores use for a brand in the list. */
+    private const array SAME_BRAND = ['WD' => 'Western Digital', 'A-DATA' => 'Adata'];
 
     public function category(string $title, ?string $expected): ?string
     {
@@ -45,7 +51,7 @@ class HardwareClassifier
         foreach ([$given, $title] as $text) {
             foreach (self::BRANDS as $brand) {
                 if ($text !== null && preg_match('~(?<![a-z0-9])'.preg_quote($brand, '~').'(?![a-z0-9])~iu', $text)) {
-                    return $brand === 'WD' ? 'Western Digital' : $brand;
+                    return self::SAME_BRAND[$brand] ?? $brand;
                 }
             }
         }
@@ -72,8 +78,11 @@ class HardwareClassifier
             ],
             'ssd' => [
                 'type' => match (true) {
-                    ! preg_match('~ssd|s[oó]lido|nvme~iu', $title) => 'HD',
-                    (bool) preg_match('~nvme|pcie|pci-e~i', $title) => 'SSD NVMe',
+                    ! preg_match('~ssd|s[oó]lido|nvme~iu', $title) => preg_match(self::PORTABLE, $title) ? 'HD externo' : 'HD',
+                    (bool) preg_match(self::PORTABLE, $title) => 'SSD externo',
+                    (bool) preg_match('~nvme|pcie|pci-e|\bnv[123]\b~i', $title) => 'SSD NVMe',
+                    // A drive in the M.2 format that does not say SATA is an NVMe one.
+                    preg_match('~\bm\.?2\b~i', $title) && ! preg_match('~\bsata~i', $title) => 'SSD NVMe',
                     default => 'SSD SATA',
                 },
                 'capacity' => $this->capacity($title),

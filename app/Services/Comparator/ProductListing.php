@@ -124,6 +124,21 @@ class ProductListing
             ->get(['price_events.type', 'price_events.old_price', 'price_events.new_price', 'catalog_products.title', 'catalog_products.slug', 'discovery_offers.store']);
     }
 
+    /**
+     * The stores with prices on the site right now, not every store that is set up.
+     *
+     * @return array<int, string>
+     */
+    public function storeNames(): array
+    {
+        $active = Cache::remember('site:stores', 600, fn (): array => DB::table('catalog_products')->join('discovery_offers', 'discovery_offers.product_id', '=', 'catalog_products.id')
+            ->whereNotNull('catalog_products.best_price')->where('discovery_offers.available', true)
+            ->where('discovery_offers.observed_at', '>=', now()->subHours(config()->integer('comparator.offer_ttl_hours')))
+            ->distinct()->pluck('discovery_offers.store')->all());
+
+        return array_column(array_intersect_key(config('comparator.stores'), array_flip(array_filter($active))), 'name');
+    }
+
     /** @return Builder<CatalogProduct> */
     private function inStock(): Builder
     {
