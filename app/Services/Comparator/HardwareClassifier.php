@@ -46,6 +46,18 @@ class HardwareClassifier
             ? $expected : null;
     }
 
+    /** The category of a title from a file that mixes everything a store sells. */
+    public function anyCategory(string $title): ?string
+    {
+        foreach (array_keys(self::RULES) as $category) {
+            if ($this->category($title, $category) !== null) {
+                return $category;
+            }
+        }
+
+        return null;
+    }
+
     public function brand(string $title, ?string $given): ?string
     {
         foreach ([$given, $title] as $text) {

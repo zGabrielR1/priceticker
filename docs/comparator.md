@@ -14,6 +14,24 @@ To add a store on VTEX, check that its robots.txt allows it, then add a line to 
 
 `/health/discovery` lists each store with its fresh sources and the last error, such as `HTTP 403`. The full message is in the log.
 
+## Awin product files
+
+KaBuM answers the hosted server with HTTP 403, so its prices need another way in: the product file it publishes for its affiliates on Awin. Requests are not disguised to get around the refusal. Direct reading still works from other networks, such as a development PC.
+
+To turn it on:
+
+1. Join Awin as a publisher and apply to the KaBuM programme.
+2. Once approved, open Toolbox > Create-a-Feed, pick Portuguese and the KaBuM feed. Its approval can take an hour to show there.
+3. Choose all columns, or at least: `aw_deep_link`, `product_name`, `merchant_product_id`, `merchant_image_url`, `search_price`, `currency`, `brand_name`, `ean`, `mpn`, `in_stock`, `condition`, `last_updated`. Any delimiter works, and so does no compression, gzip or zip.
+4. Copy the address it generates into `AWIN_FEED_KABUM` in Render's environment settings. **It contains your key**: do not put it in the repository, an issue or a chat.
+5. Check `stores.kabum` in `/health/discovery`.
+
+`AWIN_FEED_CASASBAHIA` does the same for Casas Bahia. For another store, add a line to `$feeds` in the sources file and its name in `config/comparator.php`.
+
+How it works: the file is downloaded once an hour and only hardware is kept. A file that did not change is not stored again, so it can never confirm a price drop. Lines older than 48 hours, used items and prices in other currencies are dropped. While a file is set up, the store is no longer read directly, its links are Awin's, and the footer says that some links are affiliate links.
+
+Not tested with a real KaBuM file yet: whether it publishes one, how often it changes, and whether its price is the PIX or the card price. Compare a few products with the store before trusting it.
+
 ## Alerts
 
 A favorite alerts only when all of these hold (`comparator.alerts`):

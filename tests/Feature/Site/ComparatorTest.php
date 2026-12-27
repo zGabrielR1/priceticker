@@ -227,9 +227,7 @@ class ComparatorTest extends TestCase
     public function test_health_needs_one_fresh_source_per_store(): void
     {
         Cache::put('discovery:delivery:ntfy:heartbeat', now()->toIso8601String());
-        foreach (['kabum-gpu', 'waz-gpu'] as $source) {
-            Cache::put('discovery:status:'.$source, ['healthy' => true, 'checked_at' => now()->toIso8601String()]);
-        }
+        Cache::put('discovery:status:waz-gpu', ['healthy' => true, 'checked_at' => now()->toIso8601String()]);
         Cache::put('discovery:status:ibyte-gpu', ['healthy' => false, 'error' => 'HTTP 403', 'checked_at' => now()->toIso8601String()]);
         $this->getJson('/health/discovery')->assertStatus(503)->assertJsonPath('stores.ibyte.error', 'HTTP 403');
         // The optional stores stay silent here, and that is not an outage.

@@ -8,6 +8,7 @@ return [
         'webcontinental' => ['name' => 'Webcontinental', 'color' => '#a06ee1'],
         'infostore' => ['name' => 'Infostore', 'color' => '#c79a1c'],
         'americanas' => ['name' => 'Americanas', 'color' => '#d64a73'],
+        'casasbahia' => ['name' => 'Casas Bahia', 'color' => '#2bb3c0'],
     ],
 
     // `facets` are the spec filters of the category page, in display order.
