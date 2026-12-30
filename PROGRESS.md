@@ -199,3 +199,30 @@ Verification: `pest --filter 'MobileApiTest|FcmServiceTest'` → 11 passed. `php
   poll result. No production code changed — the poller already reads whatever
   operator-supplied `DISCOVERY_SOURCES` it is given, so expanding coverage is
   config + probe + docs work, not new PHP logic. Free hosting unaffected.
+
+## Session close-out — commit, push, CI green (2026-11-02f)
+- Bundled the whole working session into commit **0ae134d** "Expand verified
+  discovery sources from 3 to 7 Brazilian retailers" (16 files, +904 / −14).
+  Subject leads with the retailer coverage expansion; body records the
+  discovery:poll UA fix, the app-wide FCM `toFcm()` wiring across
+  Discovery/Price/Stock alerts, the new live-catalog contract Python test, and
+  the doc updates. Pre-existing `.ai/*` deletions were left unstaged on
+  purpose. `.env` (gitignored) and `source-probe/` (gitignored) not in the
+  commit — no local state or secrets leaked.
+- Pushed `18290ce..0ae134d` to `origin/main`
+  (`github.com/zGabrielR1/priceticker`, fast-forward).
+- GitHub Actions run **41394067984** — `completed/success`, 152 s wall.
+  `python` job 6/6 steps green (deployment regression + Brazilian deal engine).
+  `tests` job 11/11 steps green (composer install, npm, Pint "Check coding
+  standards", PHPStan "Static code analysis", PHPUnit "Run Testsuite" against
+  MySQL 5.7). `docker_build_push` correctly skipped for a fork push. Zero
+  check-run annotations/warnings.
+- Deployment deliberately NOT run: production Render still on `18290ce` per the
+  standing "user will deploy manually" constraint. When the user opts in, the
+  exact manual sequence is unchanged and remains listed under "Release checks"
+  in `CURRENTTASK` (`python3 scripts/render_deploy.py --check` then `--yes`,
+  verify SHA, `/up`, login, authenticated product search + watches, then revoke
+  the temporary smoke-test token).
+- Handoff notes for the next model run are in `CURRENTTASK` (local PHP PATH
+  prefix, SQLite + 7-source `.env` state, `source-probe/` location, fast
+  regression loop, and the pre-existing 56 broad-suite failures to ignore).

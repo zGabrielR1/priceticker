@@ -532,6 +532,16 @@ class DiscoveryTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_refused_optional_store_is_recorded_without_failing_the_run(): void
+    {
+        config(['discovery.sources' => ['retailer' => array_merge(config('discovery.sources.retailer'), [
+            'endpoint' => 'https://store.example/catalog', 'optional' => true,
+        ])]]);
+        Http::fake(['*' => Http::response('blocked', 403)]);
+        $this->artisan('discovery:poll')->assertSuccessful();
+        $this->assertSame('HTTP 403', Cache::get('discovery:status:retailer')['error']);
+    }
+
     public function test_polling_identifies_the_app_user_agent(): void
     {
         // Retail WAFs (verified against ibyte.com.br) reject Guzzle's default agent with 403.
