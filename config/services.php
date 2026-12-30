@@ -53,4 +53,9 @@ return [
         'service_account_path' => env('FCM_SERVICE_ACCOUNT_PATH'),
     ],
 
+    // Render sets RENDER_EXTERNAL_URL. Elsewhere nothing is requested.
+    'keep_awake' => [
+        'url' => env('KEEP_AWAKE_URL', env('RENDER_EXTERNAL_URL')),
+    ],
+
 ];

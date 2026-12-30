@@ -84,4 +84,4 @@ The first run sends a greeting to the group, which confirms the connection.
 
 ## Hosting
 
-Render Free sleeps when nobody visits. While it sleeps no price is read and no alert is sent, and days without a price do not count as history. Reliable alerts need an instance that stays on (`render.always-on.yaml`).
+Render Free sleeps when nobody visits, so the app requests its own public address every five minutes. While it sleeps no price is read and no alert is sent, and days without a price do not count as history. Reliable alerts need an instance that stays on (`render.always-on.yaml`).
