@@ -62,9 +62,13 @@ not, the script is the reliable path and deploys the current branch head.
   creates the Brazilian stores and the admin user. Later boots only apply new
   migrations; the admin is never re-seeded over an existing account.
 - `.github/workflows/uptime.yml` checks `/up` and `/admin/login` every five
-  minutes using free GitHub Actions minutes for this public repository. This
-  keeps Render active under normal operation and detects database-backed login
-  failures. Failed runs appear in Actions and GitHub's notification system.
+  minutes using free GitHub Actions minutes for this public repository. It
+  detects database-backed login failures, but GitHub runs it only every few
+  hours, which does not keep Render awake. Failed runs appear in Actions and
+  GitHub's notification system.
+- The scheduler requests `RENDER_EXTERNAL_URL/up` every five minutes, so the
+  free instance does not fall asleep. If it does stop, the next workflow run or
+  visit wakes it.
   Render grants 750 instance hours per workspace/month; one service uses at
   most 744 hours, so other free services sharing that workspace reduce coverage.
   GitHub schedules can be delayed or dropped and are disabled after 60 days

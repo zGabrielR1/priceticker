@@ -2,6 +2,7 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Stringable;
@@ -9,6 +10,14 @@ use Illuminate\Support\Stringable;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote')->hourly();
+
+// A free Render instance sleeps after 15 minutes without a request from outside, and a
+// sleeping one reads no prices. A request to its own public address counts as one. It
+// cannot wake an instance that is already asleep; the uptime workflow does that.
+Schedule::call(fn () => Http::timeout(30)->get(rtrim((string) config('services.keep_awake.url'), '/').'/up'))
+    ->name('keep-awake')
+    ->everyFiveMinutes()
+    ->when(fn () => filled(config('services.keep_awake.url')));
 
 Schedule::command('discovery:deliver-emails')->everyMinute()->withoutOverlapping(5);
 
