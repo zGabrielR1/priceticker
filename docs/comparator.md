@@ -69,6 +69,19 @@ Set the service in Settings > Notifications > WhatsApp. Each user adds their num
 
 ntfy works as an alternative app.
 
+## WhatsApp group
+
+`offers:post-group` posts heavy, confirmed drops to one group, at most one message every five minutes and 8 a day. It does nothing until the values below are set.
+
+It uses [Green API](https://green-api.com), which drives an ordinary WhatsApp account and is not an official Meta service. WhatsApp can ban a number used this way, and Green API can read what that account reads, so connect a spare number, never a personal one. The free Developer plan allows 3 chats, and a group counts as one.
+
+1. Put the spare number in a phone with WhatsApp and create the group with it.
+2. Create a Developer instance at green-api.com and link the number with the QR code.
+3. Find the group id, which ends in `@g.us`, with the instance's `getContacts` method.
+4. Add `GREEN_API_URL` (the instance's apiUrl), `GREEN_API_INSTANCE`, `GREEN_API_TOKEN` and `WHATSAPP_GROUP_ID` to `envs/.env.render`, then deploy.
+
+The first run sends a greeting to the group, which confirms the connection.
+
 ## Hosting
 
 Render Free sleeps when nobody visits. While it sleeps no price is read and no alert is sent, and days without a price do not count as history. Reliable alerts need an instance that stays on (`render.always-on.yaml`).

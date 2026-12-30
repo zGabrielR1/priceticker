@@ -14,6 +14,8 @@ Schedule::command('discovery:deliver-emails')->everyMinute()->withoutOverlapping
 
 Schedule::command('discovery:deliver-push')->everyMinute()->withoutOverlapping(5);
 
+Schedule::command('offers:post-group')->everyFiveMinutes()->withoutOverlapping(5);
+
 // The scheduler runs due commands one after another. Poll last, so a slow retailer
 // cannot hold back pending alerts or the delivery heartbeat.
 // During a deploy the old server is stopped in the middle of a run and leaves its lock
