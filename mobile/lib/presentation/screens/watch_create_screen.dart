@@ -190,165 +190,170 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
           )
         : Form(
             key: _form,
-            child: ListView(
+            // Not a ListView: it disposes off-screen fields, which Form then
+            // skips when validating.
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
-              children: [
-                const Text('Tell your radar what a good deal looks like.'),
-                const SizedBox(height: 24),
-                DropdownButtonFormField<String>(
-                  initialValue: _type,
-                  items: watchTypes
-                      .map((t) => DropdownMenuItem(value: t, child: Text(t)))
-                      .toList(),
-                  onChanged: (v) => setState(() {
-                    _type = v ?? _type;
-                  }),
-                  decoration: const InputDecoration(labelText: 'Watch type'),
-                ),
-                TextFormField(
-                  controller: _name,
-                  decoration: const InputDecoration(
-                    labelText: 'Name',
-                    hintText: 'My next graphics card',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('Tell your radar what a good deal looks like.'),
+                  const SizedBox(height: 24),
+                  DropdownButtonFormField<String>(
+                    initialValue: _type,
+                    items: watchTypes
+                        .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                        .toList(),
+                    onChanged: (v) => setState(() {
+                      _type = v ?? _type;
+                    }),
+                    decoration: const InputDecoration(labelText: 'Watch type'),
                   ),
-                  validator: (v) => v == null || v.trim().isEmpty
-                      ? 'Name this watch'
-                      : v.trim().length > 255
-                      ? 'Use at most 255 characters'
-                      : null,
-                ),
-                TextFormField(
-                  controller: _keywords,
-                  decoration: InputDecoration(
-                    labelText: 'Keywords, separated by commas',
-                    hintText: 'RTX 5070, RX 9070',
-                    helperText: _matchAll
-                        ? 'Every keyword must appear in the title.'
-                        : 'At least one keyword must appear in the title.',
+                  TextFormField(
+                    controller: _name,
+                    decoration: const InputDecoration(
+                      labelText: 'Name',
+                      hintText: 'My next graphics card',
+                    ),
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? 'Name this watch'
+                        : v.trim().length > 255
+                        ? 'Use at most 255 characters'
+                        : null,
                   ),
-                  validator: (v) {
-                    final terms = _terms(v ?? '');
-                    if (terms.isEmpty &&
-                        (_original?.config['keywords'] as List<dynamic>? ??
-                                ['required'])
-                            .isNotEmpty) {
-                      return 'Add a keyword';
-                    }
-                    return terms.length > 20 || terms.any((s) => s.length > 120)
-                        ? 'Use up to 20 keywords, each at most 120 characters'
-                        : null;
-                  },
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Require every keyword'),
-                  subtitle: Text(
-                    _matchAll
-                        ? 'All listed terms must appear in the title.'
-                        : 'Any listed term can match.',
+                  TextFormField(
+                    controller: _keywords,
+                    decoration: InputDecoration(
+                      labelText: 'Keywords, separated by commas',
+                      hintText: 'RTX 5070, RX 9070',
+                      helperText: _matchAll
+                          ? 'Every keyword must appear in the title.'
+                          : 'At least one keyword must appear in the title.',
+                    ),
+                    validator: (v) {
+                      final terms = _terms(v ?? '');
+                      if (terms.isEmpty &&
+                          (_original?.config['keywords'] as List<dynamic>? ??
+                                  ['required'])
+                              .isNotEmpty) {
+                        return 'Add a keyword';
+                      }
+                      return terms.length > 20 || terms.any((s) => s.length > 120)
+                          ? 'Use up to 20 keywords, each at most 120 characters'
+                          : null;
+                    },
                   ),
-                  value: _matchAll,
-                  onChanged: _saving
-                      ? null
-                      : (value) => setState(() {
-                          _matchAll = value;
-                        }),
-                ),
-                TextFormField(
-                  controller: _excluded,
-                  decoration: const InputDecoration(
-                    labelText: 'Exclude terms (optional)',
-                    hintText: 'used, open box',
-                    helperText: 'Skip offers containing any of these terms.',
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Require every keyword'),
+                    subtitle: Text(
+                      _matchAll
+                          ? 'All listed terms must appear in the title.'
+                          : 'Any listed term can match.',
+                    ),
+                    value: _matchAll,
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() {
+                            _matchAll = value;
+                          }),
                   ),
-                  validator: (v) =>
-                      _terms(v ?? '').length > 20 ||
-                          _terms(v ?? '').any((s) => s.length > 120)
-                      ? 'Use up to 20 terms, each at most 120 characters'
-                      : null,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Preferred stores',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const Text(
-                  'Leave all stores unselected to watch every configured source.',
-                ),
-                if (_sourceError)
-                  TextButton(
-                    onPressed: _loadSources,
-                    child: const Text('Could not load stores. Retry'),
+                  TextFormField(
+                    controller: _excluded,
+                    decoration: const InputDecoration(
+                      labelText: 'Exclude terms (optional)',
+                      hintText: 'used, open box',
+                      helperText: 'Skip offers containing any of these terms.',
+                    ),
+                    validator: (v) =>
+                        _terms(v ?? '').length > 20 ||
+                            _terms(v ?? '').any((s) => s.length > 120)
+                        ? 'Use up to 20 terms, each at most 120 characters'
+                        : null,
                   ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final missing in _stores.where(
-                      (id) => !_sources.any((source) => source['id'] == id),
-                    ))
-                      InputChip(
-                        label: Text('$missing (unavailable)'),
-                        onDeleted: _saving
-                            ? null
-                            : () => setState(() {
-                                _stores.remove(missing);
-                              }),
-                      ),
-                    for (final source in _sources)
-                      FilterChip(
-                        label: Text(source['name'] as String),
-                        selected: _stores.contains(source['id']),
-                        onSelected: _saving
-                            ? null
-                            : (selected) => setState(() {
-                                if (selected) {
-                                  _stores.add(source['id'] as String);
-                                } else {
-                                  _stores.remove(source['id']);
-                                }
-                              }),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _target,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+                  const SizedBox(height: 16),
+                  Text(
+                    'Preferred stores',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  decoration: InputDecoration(
-                    labelText: 'Target price in BRL (optional)',
-                    hintText: '2500,00',
-                    helperText: widget.watchId == null
-                        ? 'Without a target: 10% below the observed median, after seven days.'
-                        : 'Existing history and alert rules are preserved.',
+                  const Text(
+                    'Leave all stores unselected to watch every configured source.',
                   ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return null;
-                    final price = double.tryParse(
-                      v.trim().replaceAll(',', '.'),
-                    );
-                    return price == null ||
-                            !price.isFinite ||
-                            price <= 0 ||
-                            price > 9999999999.99
-                        ? 'Enter a positive price, for example 2500,00'
-                        : null;
-                  },
-                ),
-                const SizedBox(height: 24),
-                if (_error != null) Text(_error!),
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: Text(
-                    _saving
-                        ? 'Saving…'
-                        : widget.watchId == null
-                        ? 'Start watching'
-                        : 'Save changes',
+                  if (_sourceError)
+                    TextButton(
+                      onPressed: _loadSources,
+                      child: const Text('Could not load stores. Retry'),
+                    ),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final missing in _stores.where(
+                        (id) => !_sources.any((source) => source['id'] == id),
+                      ))
+                        InputChip(
+                          label: Text('$missing (unavailable)'),
+                          onDeleted: _saving
+                              ? null
+                              : () => setState(() {
+                                  _stores.remove(missing);
+                                }),
+                        ),
+                      for (final source in _sources)
+                        FilterChip(
+                          label: Text(source['name'] as String),
+                          selected: _stores.contains(source['id']),
+                          onSelected: _saving
+                              ? null
+                              : (selected) => setState(() {
+                                  if (selected) {
+                                    _stores.add(source['id'] as String);
+                                  } else {
+                                    _stores.remove(source['id']);
+                                  }
+                                }),
+                        ),
+                    ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _target,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Target price in BRL (optional)',
+                      hintText: '2500,00',
+                      helperText: widget.watchId == null
+                          ? 'Without a target: 10% below the observed median, after seven days.'
+                          : 'Existing history and alert rules are preserved.',
+                    ),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      final price = double.tryParse(
+                        v.trim().replaceAll(',', '.'),
+                      );
+                      return price == null ||
+                              !price.isFinite ||
+                              price <= 0 ||
+                              price > 9999999999.99
+                          ? 'Enter a positive price, for example 2500,00'
+                          : null;
+                    },
+                  ),
+                  const SizedBox(height: 24),
+                  if (_error != null) Text(_error!),
+                  FilledButton(
+                    onPressed: _saving ? null : _save,
+                    child: Text(
+                      _saving
+                          ? 'Saving…'
+                          : widget.watchId == null
+                          ? 'Start watching'
+                          : 'Save changes',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
   );
