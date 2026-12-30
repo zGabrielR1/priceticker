@@ -78,6 +78,14 @@ References checked on 2026-10-28:
 - https://developers.vtex.com/docs/guides/consult-product-search-information
 - https://developers.mercadolivre.com.br/en_us/visits-resource/products-receive-notifications
 
+## KaBuM from your own computer
+
+KaBuM refuses the hosted server. `scripts/push_kabum.py` reads it from another computer,
+under the same name, and posts the pages to the signed ingest endpoint below. Set the same
+`DISCOVERY_WEBHOOK_SECRET` on the server and in `envs/.env.render`, then run
+`python scripts/push_kabum.py --every 30`. KaBuM prices stop updating when that computer is
+off. Do not disguise the requests if KaBuM starts refusing that computer too.
+
 ## Configure a source
 
 Operator configuration is deliberate: a mobile client cannot make the server

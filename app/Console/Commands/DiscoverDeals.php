@@ -99,7 +99,7 @@ class DiscoverDeals extends Command
             $observedAt = CarbonImmutable::now();
             $rows = $adapter->normalize($source, $this->fetch(strtr($source['endpoint'], [
                 '{page}' => $page, '{from}' => ($page - 1) * $size, '{to}' => $page * $size - 1,
-            ])));
+            ]), $source['driver'] ?? ''));
             $matches += $ingestor->ingest($id, $rows, $observedAt);
             $offers += count($rows);
             if ($rows === []) {
@@ -141,13 +141,13 @@ class DiscoverDeals extends Command
         }
     }
 
-    private function fetch(string $url): mixed
+    private function fetch(string $url, string $driver): mixed
     {
         // Endpoints are operator configuration. No redirects to affiliate/other hosts.
         $response = Http::withHeaders([
             // Many retail WAFs drop Guzzle's default agent; identify like the probe does.
             'User-Agent' => config('app.name', 'PriceTicker').'/'.config('app.version', 'dev'),
-        ])->acceptJson()->timeout(20)->withoutRedirecting()->get($url);
+        ])->accept($driver === 'shoppub' ? 'text/html' : 'application/json')->timeout(20)->withoutRedirecting()->get($url);
         if (! $response->successful()) {
             throw new CatalogHttpException('Catalog HTTP '.$response->status(), $response->status());
         }
@@ -155,7 +155,8 @@ class DiscoverDeals extends Command
             throw new RuntimeException('Catalog exceeds 5 MB budget');
         }
 
-        return $response->json();
+        // Shoppub has no catalog API, so its adapter reads the page itself.
+        return $driver === 'shoppub' ? ['html' => $response->body()] : $response->json();
     }
 
     /** A favorite must stay up to date after it leaves the listing pages a source reads. */
@@ -172,7 +173,7 @@ class DiscoverDeals extends Command
                 $observedAt = CarbonImmutable::now();
                 $payload = $this->fetch(strtr($source['product_endpoint'], [
                     '{id}' => rawurlencode($offer->sku), '{path}' => (string) parse_url($offer->url, PHP_URL_PATH),
-                ]));
+                ]), $source['driver']);
                 if ($source['driver'] === 'kabum') {
                     $payload = ['data' => [$payload]];
                 }
