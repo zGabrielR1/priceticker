@@ -47,7 +47,9 @@ class DiscoverDeals extends Command
                     continue;
                 }
             }
-            $failed = ! $this->poll((string) $id, $source, $adapter, $ingestor) || $failed;
+            // An optional store's refusal is expected, so it does not fail the run.
+            $read = $this->poll((string) $id, $source, $adapter, $ingestor);
+            $failed = $failed || (! $read && empty($source['optional']));
         }
 
         if (Cache::add('discovery:favorites:due', true, 900) || $this->option('force')) {
