@@ -100,6 +100,15 @@ services:
         sync: false
       - key: AWIN_FEED_CASASBAHIA
         sync: false
+      # Optional WhatsApp deals group. See docs/comparator.md.
+      - key: GREEN_API_URL
+        sync: false
+      - key: GREEN_API_INSTANCE
+        sync: false
+      - key: GREEN_API_TOKEN
+        sync: false
+      - key: WHATSAPP_GROUP_ID
+        sync: false
       - key: RUN_PRICE_CACHE_ON_BOOT
         value: 0
 

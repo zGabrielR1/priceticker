@@ -39,6 +39,15 @@ return [
         'token' => env('PUSHOVER_APP_TOKEN'),
     ],
 
+    // A deals group on WhatsApp, reached through green-api.com. See docs/comparator.md.
+    'whatsapp_group' => [
+        'api_url' => env('GREEN_API_URL', 'https://api.green-api.com'),
+        'instance' => env('GREEN_API_INSTANCE'),
+        'token' => env('GREEN_API_TOKEN'),
+        'chat_id' => env('WHATSAPP_GROUP_ID'),
+        'daily_limit' => (int) env('WHATSAPP_GROUP_DAILY_LIMIT', 8),
+    ],
+
     'fcm' => [
         'service_account_json' => env('FCM_SERVICE_ACCOUNT_JSON'),
         'service_account_path' => env('FCM_SERVICE_ACCOUNT_PATH'),
