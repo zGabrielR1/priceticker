@@ -17,6 +17,8 @@ class ApiClient {
   Future<void> _tokenWrites = Future.value();
 
   static const _tokenKey = 'auth_token';
+  // A sleeping free server can take more than a minute to wake up.
+  static const _timeout = Duration(seconds: 90);
 
   Future<void> loadToken() async {
     final prefs = await SharedPreferences.getInstance();
@@ -74,7 +76,7 @@ class ApiClient {
     final session = _sessionVersion;
     final res = await _client
         .get(_uri(path, query), headers: _headers(json: false))
-        .timeout(const Duration(seconds: 30));
+        .timeout(_timeout);
     return _decode(res, session);
   }
 
@@ -82,7 +84,7 @@ class ApiClient {
     final session = _sessionVersion;
     final res = await _client
         .post(_uri(path), headers: _headers(), body: jsonEncode(body ?? {}))
-        .timeout(const Duration(seconds: 30));
+        .timeout(_timeout);
     return _decode(res, session);
   }
 
@@ -90,7 +92,7 @@ class ApiClient {
     final session = _sessionVersion;
     final res = await _client
         .put(_uri(path), headers: _headers(), body: jsonEncode(body ?? {}))
-        .timeout(const Duration(seconds: 30));
+        .timeout(_timeout);
     return _decode(res, session);
   }
 
@@ -98,7 +100,7 @@ class ApiClient {
     final session = _sessionVersion;
     final res = await _client
         .delete(_uri(path), headers: _headers(json: false))
-        .timeout(const Duration(seconds: 30));
+        .timeout(_timeout);
     await _decode(res, session);
   }
 

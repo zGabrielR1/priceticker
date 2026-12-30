@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/watch_provider.dart';
 import '../providers/auth_provider.dart';
+import '../../core/format.dart';
 
 class WatchListScreen extends StatefulWidget {
   const WatchListScreen({super.key});
@@ -25,10 +26,10 @@ class _WatchListScreenState extends State<WatchListScreen> {
     final wp = context.watch<WatchProvider>();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Watches'),
+        title: const Text('Monitorando'),
         actions: [
           IconButton(
-            tooltip: 'Sign out',
+            tooltip: 'Sair',
             icon: const Icon(Icons.logout),
             onPressed: () async {
               try {
@@ -38,7 +39,7 @@ class _WatchListScreenState extends State<WatchListScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(
-                        'Signed out locally. Server revocation could not be confirmed.',
+                        'Você saiu neste aparelho, mas o servidor não confirmou.',
                       ),
                     ),
                   );
@@ -48,7 +49,7 @@ class _WatchListScreenState extends State<WatchListScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.radar),
-            tooltip: 'Deals',
+            tooltip: 'Ofertas',
             onPressed: () => context.go('/deals'),
           ),
           IconButton(
@@ -75,7 +76,7 @@ class _WatchListScreenState extends State<WatchListScreen> {
               const Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'No watches yet. Add keywords and a target price to start your radar.',
+                  'Nada monitorado ainda. Adicione palavras-chave e um preço desejado.',
                 ),
               ),
             for (final w in wp.watches)
@@ -87,7 +88,7 @@ class _WatchListScreenState extends State<WatchListScreen> {
                         children: [
                           Expanded(child: Text(w.name)),
                           IconButton(
-                            tooltip: 'Edit watch',
+                            tooltip: 'Editar monitoramento',
                             icon: const Icon(Icons.edit_outlined),
                             onPressed: wp.busy.contains(w.id)
                                 ? null
@@ -96,7 +97,7 @@ class _WatchListScreenState extends State<WatchListScreen> {
                         ],
                       ),
                       subtitle: Text(
-                        '${w.isActive ? 'Watching' : 'Paused'} · ${w.type}',
+                        '${w.isActive ? 'Ativo' : 'Pausado'} · ${watchTypeLabel(w.type)}',
                       ),
                       value: w.isActive,
                       onChanged: wp.busy.contains(w.id)
@@ -118,27 +119,27 @@ class _WatchListScreenState extends State<WatchListScreen> {
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
                         icon: const Icon(Icons.delete_outline),
-                        label: const Text('Delete'),
+                        label: const Text('Excluir'),
                         onPressed: wp.busy.contains(w.id)
                             ? null
                             : () async {
                                 final confirmed = await showDialog<bool>(
                                   context: context,
                                   builder: (ctx) => AlertDialog(
-                                    title: const Text('Delete watch?'),
+                                    title: const Text('Excluir monitoramento?'),
                                     content: Text(
-                                      'Remove "${w.name}" and its deal matches?',
+                                      'Excluir "${w.name}" e as ofertas encontradas?',
                                     ),
                                     actions: [
                                       TextButton(
                                         onPressed: () =>
                                             Navigator.pop(ctx, false),
-                                        child: const Text('Cancel'),
+                                        child: const Text('Cancelar'),
                                       ),
                                       TextButton(
                                         onPressed: () =>
                                             Navigator.pop(ctx, true),
-                                        child: const Text('Delete'),
+                                        child: const Text('Excluir'),
                                       ),
                                     ],
                                   ),

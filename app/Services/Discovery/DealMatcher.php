@@ -52,9 +52,9 @@ class DealMatcher
                 return null;
             }
 
-            return sprintf('%.1f%% below the observed 30-day median (%d days)', $drop, $n);
+            return sprintf('%.1f%% abaixo da mediana observada em 30 dias (%d dias)', $drop, $n);
         }
 
-        return 'Within your target price; shipping is not included';
+        return 'Dentro do seu preço desejado; frete não incluído';
     }
 }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/models/watch.dart';
 import '../../core/api_client.dart';
+import '../../core/format.dart';
 import '../../data/repositories/watch_repository.dart';
 import '../providers/watch_provider.dart';
 
@@ -68,7 +69,7 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _loadError = 'Could not load this watch. It may have been removed or your connection is unavailable.';
+          _loadError = 'Não foi possível carregar o monitoramento. Ele pode ter sido excluído, ou não há conexão.';
         });
       }
     } finally {
@@ -155,7 +156,7 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _error = 'Could not save your watch. Please try again.';
+          _error = 'Não foi possível salvar. Tente de novo.';
         });
       }
     } finally {
@@ -170,7 +171,7 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.watchId == null ? 'Create a watch' : 'Edit watch'),
+      title: Text(widget.watchId == null ? 'Novo monitoramento' : 'Editar monitoramento'),
       leading: BackButton(onPressed: () => context.go('/watches')),
     ),
     body: _loadingWatch
@@ -183,7 +184,7 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(_loadError!),
-                  TextButton(onPressed: _loadWatch, child: const Text('Retry')),
+                  TextButton(onPressed: _loadWatch, child: const Text('Tentar de novo')),
                 ],
               ),
             ),
@@ -197,38 +198,38 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('Tell your radar what a good deal looks like.'),
+                  const Text('Diga ao radar o que é uma boa oferta.'),
                   const SizedBox(height: 24),
                   DropdownButtonFormField<String>(
                     initialValue: _type,
                     items: watchTypes
-                        .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                        .map((t) => DropdownMenuItem(value: t, child: Text(watchTypeLabel(t))))
                         .toList(),
                     onChanged: (v) => setState(() {
                       _type = v ?? _type;
                     }),
-                    decoration: const InputDecoration(labelText: 'Watch type'),
+                    decoration: const InputDecoration(labelText: 'Tipo'),
                   ),
                   TextFormField(
                     controller: _name,
                     decoration: const InputDecoration(
-                      labelText: 'Name',
-                      hintText: 'My next graphics card',
+                      labelText: 'Nome',
+                      hintText: 'Minha próxima placa de vídeo',
                     ),
                     validator: (v) => v == null || v.trim().isEmpty
-                        ? 'Name this watch'
+                        ? 'Dê um nome'
                         : v.trim().length > 255
-                        ? 'Use at most 255 characters'
+                        ? 'Use no máximo 255 caracteres'
                         : null,
                   ),
                   TextFormField(
                     controller: _keywords,
                     decoration: InputDecoration(
-                      labelText: 'Keywords, separated by commas',
+                      labelText: 'Palavras-chave, separadas por vírgula',
                       hintText: 'RTX 5070, RX 9070',
                       helperText: _matchAll
-                          ? 'Every keyword must appear in the title.'
-                          : 'At least one keyword must appear in the title.',
+                          ? 'Todas as palavras precisam estar no título.'
+                          : 'Pelo menos uma palavra precisa estar no título.',
                     ),
                     validator: (v) {
                       final terms = _terms(v ?? '');
@@ -236,20 +237,20 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
                           (_original?.config['keywords'] as List<dynamic>? ??
                                   ['required'])
                               .isNotEmpty) {
-                        return 'Add a keyword';
+                        return 'Adicione uma palavra-chave';
                       }
                       return terms.length > 20 || terms.any((s) => s.length > 120)
-                          ? 'Use up to 20 keywords, each at most 120 characters'
+                          ? 'Use até 20 palavras-chave de até 120 caracteres'
                           : null;
                     },
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Require every keyword'),
+                    title: const Text('Exigir todas as palavras'),
                     subtitle: Text(
                       _matchAll
-                          ? 'All listed terms must appear in the title.'
-                          : 'Any listed term can match.',
+                          ? 'Todos os termos precisam estar no título.'
+                          : 'Basta um dos termos.',
                     ),
                     value: _matchAll,
                     onChanged: _saving
@@ -261,28 +262,28 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
                   TextFormField(
                     controller: _excluded,
                     decoration: const InputDecoration(
-                      labelText: 'Exclude terms (optional)',
-                      hintText: 'used, open box',
-                      helperText: 'Skip offers containing any of these terms.',
+                      labelText: 'Ignorar termos (opcional)',
+                      hintText: 'usado, open box',
+                      helperText: 'Pula ofertas com qualquer um destes termos.',
                     ),
                     validator: (v) =>
                         _terms(v ?? '').length > 20 ||
                             _terms(v ?? '').any((s) => s.length > 120)
-                        ? 'Use up to 20 terms, each at most 120 characters'
+                        ? 'Use até 20 termos de até 120 caracteres'
                         : null,
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Preferred stores',
+                    'Lojas preferidas',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const Text(
-                    'Leave all stores unselected to watch every configured source.',
+                    'Sem nenhuma marcada, todas as lojas são monitoradas.',
                   ),
                   if (_sourceError)
                     TextButton(
                       onPressed: _loadSources,
-                      child: const Text('Could not load stores. Retry'),
+                      child: const Text('Não foi possível carregar as lojas. Tentar de novo'),
                     ),
                   Wrap(
                     spacing: 8,
@@ -291,7 +292,7 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
                         (id) => !_sources.any((source) => source['id'] == id),
                       ))
                         InputChip(
-                          label: Text('$missing (unavailable)'),
+                          label: Text('$missing (indisponível)'),
                           onDeleted: _saving
                               ? null
                               : () => setState(() {
@@ -321,11 +322,11 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
                       decimal: true,
                     ),
                     decoration: InputDecoration(
-                      labelText: 'Target price in BRL (optional)',
+                      labelText: 'Preço desejado em R\$ (opcional)',
                       hintText: '2500,00',
                       helperText: widget.watchId == null
-                          ? 'Without a target: 10% below the observed median, after seven days.'
-                          : 'Existing history and alert rules are preserved.',
+                          ? 'Sem preço: 10% abaixo da mediana observada, após sete dias.'
+                          : 'O histórico e as regras de aviso são mantidos.',
                     ),
                     validator: (v) {
                       if (v == null || v.trim().isEmpty) return null;
@@ -336,7 +337,7 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
                               !price.isFinite ||
                               price <= 0 ||
                               price > 9999999999.99
-                          ? 'Enter a positive price, for example 2500,00'
+                          ? 'Digite um preço positivo, como 2500,00'
                           : null;
                     },
                   ),
@@ -346,10 +347,10 @@ class _WatchCreateScreenState extends State<WatchCreateScreen> {
                     onPressed: _saving ? null : _save,
                     child: Text(
                       _saving
-                          ? 'Saving…'
+                          ? 'Salvando…'
                           : widget.watchId == null
-                          ? 'Start watching'
-                          : 'Save changes',
+                          ? 'Começar a monitorar'
+                          : 'Salvar alterações',
                     ),
                   ),
                 ],

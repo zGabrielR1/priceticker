@@ -30,7 +30,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Price history')),
+      appBar: AppBar(title: const Text('Histórico de preços')),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : Padding(

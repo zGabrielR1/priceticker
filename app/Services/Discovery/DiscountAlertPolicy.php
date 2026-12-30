@@ -24,6 +24,6 @@ class DiscountAlertPolicy
             return null;
         }
 
-        return sprintf('%.1f%% below the observed 30-day median (%d days); shipping is not included', (1 - $offer['price'] / $median) * 100, $n);
+        return sprintf('%.1f%% abaixo da mediana observada em 30 dias (%d dias); frete não incluído', (1 - $offer['price'] / $median) * 100, $n);
     }
 }
