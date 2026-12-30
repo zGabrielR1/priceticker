@@ -2,7 +2,9 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Stringable;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -18,4 +20,6 @@ Schedule::command('discovery:deliver-push')->everyMinute()->withoutOverlapping(5
 // behind. Each server has its own lock, so the new one does not wait for that one to
 // expire. Both may read the same source for a moment, which only repeats its prices.
 Schedule::command('discovery:poll')->everyMinute()->withoutOverlapping(10)
-    ->createMutexNameUsing('schedule-discovery-poll-'.gethostname());
+    ->createMutexNameUsing('schedule-discovery-poll-'.gethostname())
+    // The command's own output is discarded, so a failed run repeats it in the log.
+    ->onFailure(fn (Stringable $output) => Log::warning('discovery:poll failed', ['output' => mb_substr((string) $output, -2000)]));
