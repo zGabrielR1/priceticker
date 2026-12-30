@@ -24,8 +24,21 @@ Release checks:
 - Check deployed SHA, /up, login, authenticated product search and watches,
   then revoke the temporary smoke-test token.
 
-Next: integrate discovery ingestion with persisted watch matches and alerts;
-verify scheduled store checks on real Brazilian retailer pages.
+Next: mobile deep-link routing that consumes the FCM `data.url` (the Flutter
+client currently logs background messages; `google-services.json` is not
+configured); OR a per-category source registry surfaced through the Filament
+admin so an operator can enable/disable one of the 7 verified VTEX sources
+without redeploying. Do not chase the pre-existing 56 SQLite/ICU broad-suite
+failures — they are environment-only and pass on CI's Linux+MySQL.
+Done 2026-11-02 (committed+ci): session work packaged as commit 0ae134d
+"Expand verified discovery sources from 3 to 7 Brazilian retailers" and pushed
+to origin/main (github.com/zGabrielR1/priceticker). GitHub Actions run
+41394067984 completed/success in 152s — python job 6/6 steps green, tests job
+11/11 steps green (composer, npm, Pint "Check coding standards", PHPStan
+"Static code analysis", PHPUnit "Run Testsuite"), docker_build_push skipped as
+expected for a fork push, zero annotations/warnings. Not deployed to Render:
+production stays on 18290ce until the user runs the manual release checks below.
+Pre-existing .ai/* deletions (7 files) are intentionally left unstaged.
 Done 2026-11-02 (retailers-expanded): discovery source coverage grew 3 to 7
 live Brazilian retailers spanning 5 categories (electronics, apparel, hosiery,
 footwear, home). Added Farm, Puket, Karsten, Multilaser as verified VTEX
@@ -37,8 +50,7 @@ against all 7 confirmed ingestion counts match snapshot normalization. Documente
 403-blocked (Drogasil, Centauro, Artex, Panvel, Araujo) and 404/not-VTEX
 (Havaianas, Arezzo, Tok&Stok, Cacau, Azaleia) candidates so operators do not
 re-try them. No production PHP changed; broadening coverage is config+probe
-work. Next candidates: mobile deep-link routing that consumes the FCM data.url,
-or a per-category source registry surfaced through the Filament admin.
+work.
 Done 2026-11-02 (fcm-complete): FCM push extended to the legacy alert flow too.
 toFcm() added to PriceAlertNotification and StockAlertNotification (same
 string-typed data shape as discovery: type/url/buy_url/url_id/product_id/
@@ -71,6 +83,40 @@ test added). Discovery PHP suite 19→20 pass in isolation; Pint + PHPStan clean
 Full PHP suite on SQLite: 1229 passed, 56 failed — the pre-existing broad-suite
 failures (MySQL baseline was 45/1189 per PROGRESS.md); classification pending.
 Reference: RECON.md, RUNBOOK.md, PROGRESS.md.
+
+Handoff for the next model run (as of 2026-11-02 end-of-session):
+- Local toolchain (winget PHP 8.4.27) — the shell PATH resets every Bash call,
+  so prefix each command with
+  `export PATH="/c/Users/pwdMcL/AppData/Local/Microsoft/WinGet/Packages/PHP.PHP.8.4_Microsoft.Winget.Source_8wekyb3d8bbwe:$PATH";`
+  then run `php artisan …`, `vendor/bin/pint`, `vendor/bin/phpstan`, etc. The
+  `curl.cainfo`/`openssl.cafile` keys in php.ini point at a real cacert.pem at
+  C:\Users\pwdMcL\certs; without them discovery:poll throws cURL 60.
+- Local `.env` (gitignored) already has `DB_CONNECTION=sqlite` +
+  `DB_DATABASE=<abs path>/storage/database.sqlite`, `DISCOVERY_SOURCES` set to
+  all 7 verified VTEX sources, and `APP_KEY` generated. Running
+  `php artisan discovery:poll` immediately re-hits real Brazilian endpoints
+  and refreshes `discovery_offers`. `php artisan serve` is on `:8000`.
+- `source-probe/` (gitignored) contains the raw VTEX snapshots from the last
+  probe (7 retailers, ~5.9 MB total) plus `verified-sources.json` and
+  `results.json`. Rebuild with `python scripts/probe_discovery_sources.py`;
+  re-verify with `php scripts/verify_snapshots_via_php_adapter.php`.
+- `scripts/fixtures/ibyte_catalog_snapshot.json` IS committed (small pinned
+  snapshot for `scripts/test_live_catalog_contract.py`) — one file, 182 lines,
+  intentionally stable so CI catches PHP↔Python normalization drift.
+- Fast regression loop for any further change: `DB_CONNECTION=sqlite
+  DB_DATABASE=":memory:" php artisan test tests/Feature/Api/V1/DiscoveryTest.php
+  tests/Unit/Notifications/` (60 tests, ~37 s) then `vendor/bin/pint --test`
+  and `php vendor/bin/phpstan analyse --memory-limit=2G`. Python side lives in
+  `scripts/` and must be run with cwd=scripts (`python -m unittest
+  test_probe_discovery_sources test_live_catalog_contract test_render_deploy`).
+- Do NOT chase the pre-existing broad-suite 56 failures — they are Windows ICU
+  77 and SQLite-vs-MySQL artifacts and pass on CI's Linux+MySQL. Do NOT touch
+  the 7 pre-existing `.ai/*` deletions in the working tree; leave them unstaged
+  exactly as they are.
+- Nothing is uncommitted now (only the `.ai/*` deletions remain in the working
+  tree by design). `origin/main` == HEAD == 0ae134d. CI run 41394067984 is
+  green on this SHA. Production Render still runs the previous SHA (18290ce);
+  the user will deploy manually when ready.
 
 Session direction (2026-10-28): keep improving and checking locally. User will
 manually deploy later. Do not attempt network deployment or request integrations;
