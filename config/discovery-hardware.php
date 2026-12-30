@@ -26,6 +26,12 @@ $vtex = [
     'americanas' => ['Americanas', 'https://www.americanas.com.br', 1, 'optional' => true],
 ];
 $inStock = '&fq=isAvailablePerSalesChannel_1:1';
+// Category pages of Oficina dos Bits. They list what is in stock first, 100 to a page.
+$oficina = [
+    'gpu' => 'hardware-placa-de-video', 'processor' => 'hardware-processador',
+    'motherboard' => 'hardware-placa-mae', 'ram' => 'hardware-memoria',
+    'ssd' => 'armazenamento-ssd', 'hdd' => 'armazenamento-hd-disco-rigido', 'psu' => 'hardware-fonte',
+];
 $kabumApi = 'https://servicespub.prod.api.aws.grupokabum.com.br/catalog/v2';
 
 $sources = [];
@@ -42,6 +48,14 @@ foreach ($categories as $key => $search) {
         'pages' => $pages, 'page_size' => 100,
         'interval_seconds' => 1800,
         // KaBuM refuses the hosted server. This works from other networks only.
+        'optional' => true,
+    ];
+    $sources['oficinadosbits-'.$key] = [
+        'name' => 'Oficina dos Bits '.strtoupper($key), 'store' => 'oficinadosbits', 'category' => $category,
+        'driver' => 'shoppub',
+        'origin' => 'https://www.oficinadosbits.com.br',
+        'endpoint' => 'https://www.oficinadosbits.com.br/categoria/'.$oficina[$key].'/',
+        'interval_seconds' => 1800,
         'optional' => true,
     ];
     foreach ($vtex as $store => $definition) {

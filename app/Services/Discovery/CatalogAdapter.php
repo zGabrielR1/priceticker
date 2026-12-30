@@ -10,7 +10,7 @@ class CatalogAdapter
     public function normalize(array $source, array $payload): array
     {
         $driver = $source['driver'] ?? '';
-        if (! in_array($driver, ['vtex', 'json', 'kabum'], true)) {
+        if (! in_array($driver, ['vtex', 'json', 'kabum', 'shoppub'], true)) {
             throw new InvalidArgumentException('Unknown discovery source driver.');
         }
         if ($driver === 'vtex') {
@@ -45,6 +45,8 @@ class CatalogAdapter
             }
         } elseif ($driver === 'kabum') {
             $rows = $this->kabumRows($payload);
+        } elseif ($driver === 'shoppub') {
+            $rows = $this->shoppubRows((string) ($payload['html'] ?? ''));
         } else {
             $rows = $payload['offers'] ?? null;
         }
@@ -108,6 +110,55 @@ class CatalogAdapter
                 'card_price' => $item['price'] ?? null,
                 'installments' => $this->consistentInstallments($item['max_installment'] ?? null, $price),
             ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * A Shoppub category page carries its products as JSON, with the card price only. The
+     * PIX price and the instalment plan are in each product's card.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function shoppubRows(string $html): array
+    {
+        // A page without the list is a changed layout, which must not pass as an empty store.
+        if (! preg_match_all('~currentProductList,\s*(\[\{.*?\}\])\);~s', $html, $lists)) {
+            throw new InvalidArgumentException('Expected a Shoppub product list.');
+        }
+        $cards = [];
+        foreach (array_slice(explode('id="js-product_price__', $html), 1) as $card) {
+            if (preg_match('~data-id="(\d+)"~', $card, $id) && preg_match('~<b>R\$\s*([\d.]+,\d{2})</b>\s*no PIX~', $card, $pix)) {
+                preg_match('~<b>(\d+)x </b><strong>R\$\s*([\d.]+,\d{2})</strong>~', $card, $plan);
+                $cards[$id[1]] = [
+                    'pix' => (float) str_replace(['.', ','], ['', '.'], $pix[1]),
+                    'installments' => $plan ? $plan[1].'x de R$ '.$plan[2] : null,
+                ];
+            }
+        }
+        $rows = [];
+        foreach ($lists[1] as $list) {
+            foreach (json_decode($list, true, 512, JSON_THROW_ON_ERROR) as $item) {
+                $card = $cards[$item['id'] ?? ''] ?? null;
+                $path = (string) parse_url((string) ($item['url'] ?? ''), PHP_URL_PATH);
+                if (empty($item['id']) || empty($item['name']) || ! $this->isCatalogPath($path)) {
+                    continue;
+                }
+                $price = $card['pix'] ?? (float) ($item['price'] ?? 0);
+                $rows[] = [
+                    'sku' => (string) $item['id'],
+                    'title' => mb_substr((string) $item['name'], 0, 255),
+                    'path' => $path,
+                    'price' => $price,
+                    'available' => ! empty($item['available']) && $price > 0,
+                    'image' => $item['images'][0] ?? null,
+                    // "Diversos" is the store's word for no brand.
+                    'brand' => ($item['brand'] ?? null) === 'Diversos' ? null : ($item['brand'] ?? null),
+                    'card_price' => $item['price'] ?? null,
+                    'installments' => $card['installments'] ?? null,
+                ];
+            }
         }
 
         return $rows;

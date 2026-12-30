@@ -226,3 +226,14 @@ Verification: `pest --filter 'MobileApiTest|FcmServiceTest'` → 11 passed. `php
 - Handoff notes for the next model run are in `CURRENTTASK` (local PHP PATH
   prefix, SQLite + 7-source `.env` state, `source-probe/` location, fast
   regression loop, and the pre-existing 56 broad-suite failures to ignore).
+
+## 2026-12-30
+
+- Merged and deployed: optional store refusals no longer fail the poll, WhatsApp
+  group posting (off until `WHATSAPP_GROUP_ID` is set), Android form fix,
+  Portuguese app, keep-awake request.
+- Added Oficina dos Bits (`shoppub` driver) and `scripts/push_kabum.py`.
+- Open: set `DISCOVERY_WEBHOOK_SECRET` on the server and locally before running
+  the KaBuM script; link WhatsApp in Green API and set the group id.
+- Refused automated reading (HTTP 403): Pichau, Terabyte, Magazine Luiza,
+  Mercado Livre search. Shopee needs its affiliate API.

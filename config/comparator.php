@@ -9,6 +9,7 @@ return [
         'infostore' => ['name' => 'Infostore', 'color' => '#c79a1c'],
         'americanas' => ['name' => 'Americanas', 'color' => '#d64a73'],
         'casasbahia' => ['name' => 'Casas Bahia', 'color' => '#2bb3c0'],
+        'oficinadosbits' => ['name' => 'Oficina dos Bits', 'color' => '#5bb450'],
     ],
 
     // `facets` are the spec filters of the category page, in display order. With `by_model`
