@@ -24,7 +24,7 @@ class _AlertInboxScreenState extends State<AlertInboxScreen> {
     final ap = context.watch<AlertProvider>();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Alerts'),
+        title: const Text('Avisos'),
         leading: BackButton(onPressed: () => context.go('/deals')),
       ),
       body: RefreshIndicator(
@@ -45,7 +45,7 @@ class _AlertInboxScreenState extends State<AlertInboxScreen> {
               const Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'No alerts yet. Your next matching deal will appear here.',
+                  'Nenhum aviso ainda. A próxima oferta encontrada aparece aqui.',
                 ),
               ),
             for (final a in ap.alerts)
@@ -61,7 +61,7 @@ class _AlertInboxScreenState extends State<AlertInboxScreen> {
                   trailing: a.isRead
                       ? null
                       : IconButton(
-                          tooltip: 'Mark as read',
+                          tooltip: 'Marcar como lido',
                           icon: const Icon(Icons.mark_email_read_outlined),
                           onPressed: ap.busy.contains(a.id)
                               ? null

@@ -44,7 +44,7 @@ class WatchProvider extends ChangeNotifier {
       watches = result;
     } catch (_) {
       if (_disposed || generation != _generation) return;
-      error = 'Could not load your watches. Pull down to try again.';
+      error = 'Não foi possível carregar os monitoramentos. Puxe para baixo para tentar de novo.';
     } finally {
       if (!_disposed && generation == _generation) {
         loading = false;
@@ -80,7 +80,7 @@ class WatchProvider extends ChangeNotifier {
       watches = watches.map((w) => w.id == updated.id ? updated : w).toList();
     } catch (_) {
       if (_disposed || generation != _generation) return;
-      error = 'Could not update this watch. Please try again.';
+      error = 'Não foi possível atualizar. Tente de novo.';
     } finally {
       if (!_disposed && generation == _generation) {
         busy.remove(watch.id);
@@ -100,7 +100,7 @@ class WatchProvider extends ChangeNotifier {
       watches = watches.where((w) => w.id != id).toList();
     } catch (_) {
       if (_disposed || generation != _generation) return;
-      error = 'Could not delete this watch. Please try again.';
+      error = 'Não foi possível excluir. Tente de novo.';
     } finally {
       if (!_disposed && generation == _generation) {
         busy.remove(id);

@@ -26,11 +26,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'me@example.com');
     await tester.enterText(find.byType(TextFormField).at(1), 'secret');
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.text('Entrar'));
     await tester.pumpAndSettle();
-    expect(find.text('Your deal radar'), findsOneWidget);
+    expect(find.text('Seu radar de ofertas'), findsOneWidget);
     expect(
-      find.text('No retailer sources are configured on this server yet.'),
+      find.text('Nenhuma loja está configurada neste servidor.'),
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox());
@@ -46,10 +46,10 @@ void main() {
     await api.loadToken();
     await tester.pumpWidget(PriceTickerApp(api: api));
     await tester.pumpAndSettle();
-    expect(find.text('Your deal radar'), findsOneWidget);
-    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('Seu radar de ofertas'), findsOneWidget);
+    expect(find.text('Tentar de novo'), findsOneWidget);
     expect(
-      find.text('Waiting for a price worth your attention.'),
+      find.text('Esperando um preço que valha a pena.'),
       findsNothing,
     );
     await tester.pumpWidget(const SizedBox());

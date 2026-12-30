@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+import '../../core/format.dart';
 
 class DealFeedScreen extends StatefulWidget {
   const DealFeedScreen({super.key});
@@ -61,7 +62,7 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
       if (!mounted) return;
       setState(() {
         _error =
-            'Could not refresh deals. Check your connection and try again.';
+            'Não foi possível atualizar as ofertas. Confira a conexão e tente de novo.';
       });
     } finally {
       if (mounted) {
@@ -89,11 +90,11 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
         .toList();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Your deal radar'),
+        title: const Text('Seu radar de ofertas'),
         actions: [
           IconButton(
             onPressed: _loading ? null : _load,
-            tooltip: 'Refresh',
+            tooltip: 'Atualizar',
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -104,12 +105,12 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
           padding: const EdgeInsets.all(20),
           children: [
             Text(
-              'Good prices. Direct from the store.',
+              'Bons preços, direto da loja.',
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             const SizedBox(height: 8),
             const Text(
-              'Offers matched to your watches. Prices can change; confirm availability and shipping at checkout.',
+              'Ofertas dos seus monitoramentos. Os preços mudam: confira estoque e frete na loja.',
             ),
             const SizedBox(height: 20),
             TextField(
@@ -118,7 +119,7 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
               }),
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Find a product',
+                hintText: 'Buscar produto',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -127,7 +128,7 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
               spacing: 8,
               children: [
                 ChoiceChip(
-                  label: const Text('All stores'),
+                  label: const Text('Todas as lojas'),
                   selected: _source == null,
                   onSelected: (_) => setState(() {
                     _source = null;
@@ -157,7 +158,7 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
                       Text(_error!),
                       TextButton(
                         onPressed: _load,
-                        child: const Text('Try again'),
+                        child: const Text('Tentar de novo'),
                       ),
                     ],
                   ),
@@ -171,16 +172,16 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
                     children: [
                       const Icon(Icons.radar, size: 48),
                       const SizedBox(height: 12),
-                      const Text('Waiting for a price worth your attention.'),
+                      const Text('Esperando um preço que valha a pena.'),
                       const SizedBox(height: 8),
                       Text(
                         _sources.isEmpty
-                            ? 'No retailer sources are configured on this server yet.'
-                            : 'Add keywords and a target price to a watch. Historical discounts need at least seven days of observations.',
+                            ? 'Nenhuma loja está configurada neste servidor.'
+                            : 'Crie um monitoramento com palavras-chave e preço desejado. Descontos pelo histórico precisam de pelo menos sete dias de preços.',
                       ),
                       TextButton(
                         onPressed: () => context.go('/watches/create'),
-                        child: const Text('Create a watch'),
+                        child: const Text('Criar monitoramento'),
                       ),
                     ],
                   ),
@@ -209,11 +210,11 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(d['reason'] as String),
-                      Text('Store check: ${d['observed_at']}'),
+                      Text('Verificado em ${formatDateTime(d['observed_at'])}'),
                       const SizedBox(height: 12),
                       FilledButton.icon(
                         icon: const Icon(Icons.open_in_new),
-                        label: const Text('Open store'),
+                        label: const Text('Abrir loja'),
                         onPressed: () async {
                           final uri = Uri.tryParse(d['url'] as String);
                           final opened =
@@ -226,7 +227,7 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
                           if (!opened && context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('Could not open the store.'),
+                                content: Text('Não foi possível abrir a loja.'),
                               ),
                             );
                           }
@@ -239,7 +240,7 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
             if (_sources.isNotEmpty) ...[
               const SizedBox(height: 24),
               Text(
-                'Source health',
+                'Situação das lojas',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               for (final s in _sources)
@@ -253,12 +254,12 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
                   title: Text(s['name'] as String),
                   subtitle: Text(switch (s['state']) {
                     'healthy' =>
-                      'Last successful check: ${s['status']['checked_at']}',
+                      'Última verificação: ${formatDateTime(s['status']['checked_at'])}',
                     'stale' =>
-                      'Updates are overdue. Prices may no longer be current.',
+                      'Atualização atrasada. Os preços podem ter mudado.',
                     'failed' =>
-                      'Last check failed. Waiting for a successful update.',
-                    _ => 'Waiting for first check',
+                      'A última verificação falhou. Aguardando a próxima.',
+                    _ => 'Aguardando a primeira verificação',
                   }),
                 ),
             ],
@@ -272,14 +273,14 @@ class _DealFeedScreenState extends State<DealFeedScreen> {
           if (i == 2) context.go('/alerts');
         },
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.radar), label: 'Deals'),
+          NavigationDestination(icon: Icon(Icons.radar), label: 'Ofertas'),
           NavigationDestination(
             icon: Icon(Icons.bookmark_border),
-            label: 'Watches',
+            label: 'Monitorando',
           ),
           NavigationDestination(
             icon: Icon(Icons.notifications_outlined),
-            label: 'Alerts',
+            label: 'Avisos',
           ),
         ],
       ),

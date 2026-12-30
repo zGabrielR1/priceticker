@@ -35,7 +35,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _error = 'Sign-in failed. Check your credentials and connection.';
+          _error = 'Não foi possível entrar. Confira o e-mail, a senha e a conexão.';
         });
       }
     }
@@ -64,7 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Your next great price starts here.',
+                    'Seu próximo bom preço começa aqui.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 32),
@@ -73,12 +73,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.username],
                     decoration: const InputDecoration(
-                      labelText: 'Email',
+                      labelText: 'E-mail',
                       border: OutlineInputBorder(),
                     ),
                     validator: (v) => v != null && v.contains('@')
                         ? null
-                        : 'Enter your email',
+                        : 'Digite seu e-mail',
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -86,14 +86,14 @@ class _LoginScreenState extends State<LoginScreen> {
                     obscureText: true,
                     autofillHints: const [AutofillHints.password],
                     decoration: const InputDecoration(
-                      labelText: 'Password',
+                      labelText: 'Senha',
                       border: OutlineInputBorder(),
                     ),
                     onFieldSubmitted: (_) {
                       if (!auth.loading) _login();
                     },
                     validator: (v) =>
-                        v == null || v.isEmpty ? 'Enter your password' : null,
+                        v == null || v.isEmpty ? 'Digite sua senha' : null,
                   ),
                   const SizedBox(height: 16),
                   if (_error != null)
@@ -106,7 +106,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: auth.loading ? null : _login,
-                    child: Text(auth.loading ? 'Signing in…' : 'Sign in'),
+                    child: Text(auth.loading ? 'Entrando…' : 'Entrar'),
                   ),
                 ],
               ),

@@ -44,7 +44,7 @@ class AlertProvider extends ChangeNotifier {
       alerts = result;
     } catch (_) {
       if (_disposed || generation != _generation) return;
-      error = 'Could not load your alerts. Pull down to try again.';
+      error = 'Não foi possível carregar os avisos. Puxe para baixo para tentar de novo.';
     } finally {
       if (!_disposed && generation == _generation) {
         loading = false;
@@ -75,7 +75,7 @@ class AlertProvider extends ChangeNotifier {
           .toList();
     } catch (_) {
       if (_disposed || generation != _generation) return;
-      error = 'Could not mark this alert as read. Please try again.';
+      error = 'Não foi possível marcar como lido. Tente de novo.';
     } finally {
       if (!_disposed && generation == _generation) {
         busy.remove(id);

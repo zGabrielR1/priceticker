@@ -66,7 +66,7 @@ class DiscoveryDealNotification extends Notification
 
     private function title(): string
     {
-        return 'Deal found: '.$this->offer['title'];
+        return 'Oferta encontrada: '.$this->offer['title'];
     }
 
     private function body(): string

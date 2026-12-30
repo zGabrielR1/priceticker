@@ -577,7 +577,7 @@ class DiscoveryTest extends TestCase
 
             $this->assertCount(1, $sent, 'a single push should be delivered to the registered device');
             $this->assertSame('tok-1', $sent[0]['message']['token']);
-            $this->assertStringStartsWith('Deal found:', $sent[0]['message']['notification']['title']);
+            $this->assertStringStartsWith('Oferta encontrada:', $sent[0]['message']['notification']['title']);
             $this->assertSame('https://store.example/rtx/p', $sent[0]['message']['data']['url']);
             $this->assertSame('1', (string) $sent[0]['message']['data']['watch_id']);
             // The database inbox is still written alongside the push.
